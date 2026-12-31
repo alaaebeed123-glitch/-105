@@ -1371,7 +1371,19 @@ export const AnnotationSurface: React.FC<AnnotationSurfaceProps> = React.memo(({
     };
     let lastSurfaceLayoutSig = readSurfaceLayoutSig();
 
+    const hasSurfaceWork = () =>
+      strokesRef.current.length > 0 ||
+      Boolean(draftRef.current) ||
+      Boolean(editingStrokeRef.current) ||
+      Boolean(lassoLoopRef.current) ||
+      Boolean(groupDragSessionRef.current) ||
+      Boolean(snapPulseRef.current) ||
+      Boolean(erasePulseRef.current) ||
+      Boolean(selectedStrokeIdRef.current) ||
+      selectedGroupIdsRef.current.length > 0;
+
     const handleResize = () => {
+      if (el.clientWidth === 0 || el.clientHeight === 0) return;
       lastSurfaceLayoutSig = readSurfaceLayoutSig();
       if (syncCanvasSize()) {
         setSizeTick((t) => t + 1);
@@ -1386,22 +1398,12 @@ export const AnnotationSurface: React.FC<AnnotationSurfaceProps> = React.memo(({
     };
 
     const scheduleGeometrySync = () => {
-      const hasAnyWork =
-        strokesRef.current.length > 0 ||
-        Boolean(draftRef.current) ||
-        Boolean(editingStrokeRef.current) ||
-        Boolean(lassoLoopRef.current) ||
-        Boolean(groupDragSessionRef.current) ||
-        Boolean(snapPulseRef.current) ||
-        Boolean(erasePulseRef.current) ||
-        Boolean(selectedStrokeIdRef.current) ||
-        selectedGroupIdsRef.current.length > 0;
-      if (!hasAnyWork) {
+      if (!hasSurfaceWork()) {
         if (idleResizeTimer !== null) window.clearTimeout(idleResizeTimer);
         idleResizeTimer = window.setTimeout(() => {
           idleResizeTimer = null;
           handleResize();
-        }, 180);
+        }, 260);
         return;
       }
       if (geoRaf) return;
@@ -1412,11 +1414,13 @@ export const AnnotationSurface: React.FC<AnnotationSurfaceProps> = React.memo(({
     };
 
     const scheduleViewportResizeSync = () => {
+      if (!hasSurfaceWork()) return;
       if (vvResizeTimer !== null) window.clearTimeout(vvResizeTimer);
       vvResizeTimer = window.setTimeout(() => {
         vvResizeTimer = null;
+        if (!hasSurfaceWork() || el.clientWidth === 0 || el.clientHeight === 0) return;
         const nextSig = readSurfaceLayoutSig();
-        const vvCrossed = Math.abs(nextSig.vvScale - lastSurfaceLayoutSig.vvScale) > 0.3;
+        const vvCrossed = Math.abs(nextSig.vvScale - lastSurfaceLayoutSig.vvScale) > 0.55;
         const nextEffectiveDpr = vvCrossed
           ? computeEffectiveCanvasDpr(nextSig.elW || sizeRef.current.w, nextSig.elH || sizeRef.current.h, MAX_SURFACE_DPR)
           : sizeRef.current.dpr;
@@ -1435,7 +1439,7 @@ export const AnnotationSurface: React.FC<AnnotationSurfaceProps> = React.memo(({
             selectedStrokeIdRef.current ?? selectedGroupIdsRef.current[0]
           );
         }
-      }, 240);
+      }, 320);
     };
 
     const handleScroll = () => {

@@ -85,6 +85,8 @@ body {
   pointer-events: none;
   overflow: hidden;
   background: #002DB3;
+  contain: strict;
+  transform: translateZ(0);
 }
 
 .silk-wave-bg-container.is-section {

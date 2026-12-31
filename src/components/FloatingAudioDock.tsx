@@ -548,7 +548,7 @@ export const FloatingAudioDock: React.FC<FloatingAudioDockProps> = ({
       vvStateTimerRef.current = window.setTimeout(() => {
         vvStateTimerRef.current = null;
         commitViewport();
-      }, 160);
+      }, 260);
     }
   }, []);
 

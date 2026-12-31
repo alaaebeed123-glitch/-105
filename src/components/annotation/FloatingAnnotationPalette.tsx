@@ -3906,7 +3906,7 @@ export const FloatingAnnotationPalette: React.FC = () => {
       vvStateTimerRef.current = window.setTimeout(() => {
         vvStateTimerRef.current = null;
         commitReactViewportState();
-      }, 160);
+      }, 260);
     }
   }, []);
 

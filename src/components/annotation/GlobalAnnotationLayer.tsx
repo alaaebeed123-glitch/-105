@@ -3353,19 +3353,31 @@ export const GlobalAnnotationLayer: React.FC = () => {
     };
     let lastLayoutSig = readLayoutSignature();
 
+    const hasGlobalWork = () =>
+      globalStrokesRef.current.length > 0 ||
+      Boolean(draftRef.current) ||
+      Boolean(editingStrokeRef.current) ||
+      Boolean(lassoLoopRef.current) ||
+      Boolean(groupDragSessionRef.current) ||
+      Boolean(selectedStrokeIdRef.current) ||
+      selectedGroupIdsRef.current.length > 0;
+
     const onLayoutOrResize = () => {
       liveClipRectsCacheRef.current = null;
-      lastLayoutSig = readLayoutSignature();
       layoutRevisionRef.current += 1;
+      if (!hasGlobalWork() && !isGlobalDrawActive) return;
+      lastLayoutSig = readLayoutSignature();
       scheduleLayoutSync();
     };
     const onVisualViewportResize = () => {
+      if (!hasGlobalWork() && !isGlobalDrawActive) return;
       if (vvResizeTimer !== null) window.clearTimeout(vvResizeTimer);
       vvResizeTimer = window.setTimeout(() => {
         vvResizeTimer = null;
+        if (!hasGlobalWork() && !isGlobalDrawActive) return;
         liveClipRectsCacheRef.current = null;
         const nextSig = readLayoutSignature();
-        const vvCrossed = Math.abs(nextSig.vvScale - lastLayoutSig.vvScale) > 0.3;
+        const vvCrossed = Math.abs(nextSig.vvScale - lastLayoutSig.vvScale) > 0.55;
         const cRect = canvasRectRef.current;
         const curPenCanvas = penCanvasRef.current;
         const curEffectiveDpr =
@@ -3396,7 +3408,7 @@ export const GlobalAnnotationLayer: React.FC = () => {
             selectedStrokeIdRef.current ?? selectedGroupIdsRef.current[0]
           );
         }
-      }, 240);
+      }, 320);
     };
     const onVisualViewportScroll = () => {
       if (!selectedStrokeIdRef.current && selectedGroupIdsRef.current.length === 0) {
