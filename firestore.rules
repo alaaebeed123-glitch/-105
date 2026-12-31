@@ -1128,8 +1128,7 @@ service cloud.firestore {
           && isOwner(userId)
           && isValidStudentProfile(incoming(), userId, studentId)
           && incoming().createdAt == request.time
-          && incoming().updatedAt == request.time
-          && hasParentUser(userId);
+          && incoming().updatedAt == request.time;
         allow update: if isVerifiedUser()
           && isValidId(userId)
           && isValidId(studentId)
@@ -1161,8 +1160,7 @@ service cloud.firestore {
           && isOwner(userId)
           && isValidSessionReport(incoming(), userId, reportId)
           && incoming().createdAt == request.time
-          && incoming().updatedAt == request.time
-          && hasParentUser(userId);
+          && incoming().updatedAt == request.time;
         allow update: if isVerifiedUser()
           && isValidId(userId)
           && isValidId(reportId)
@@ -1197,8 +1195,7 @@ service cloud.firestore {
           && isOwner(userId)
           && isValidScheduleSession(incoming(), userId, sessionId)
           && incoming().createdAt == request.time
-          && incoming().updatedAt == request.time
-          && hasParentUser(userId);
+          && incoming().updatedAt == request.time;
         allow update: if isVerifiedUser()
           && isValidId(userId)
           && isValidId(sessionId)

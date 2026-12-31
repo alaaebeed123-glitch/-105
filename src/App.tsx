@@ -383,7 +383,7 @@ function AppContent() {
     }
   }, [appView, markViewMounted]);
 
-  // Steady pinch-zoom state flag (toggles ONLY when crossing zoom threshold — never on pan frames)
+  // Steady pinch-zoom state flag (toggles ONLY when crossing zoom threshold — never on pan/scroll frames)
   useEffect(() => {
     if (typeof window === 'undefined' || typeof document === 'undefined') return;
     const docEl = document.documentElement;
@@ -402,33 +402,14 @@ function AppContent() {
       window.dispatchEvent(new CustomEvent('safara:vv-state', { detail: { zoomed: nextZoomed } }));
     };
 
-    let scrollIdleTimer: number | null = null;
-    const handleAnyScroll = () => {
-      if (!docEl.classList.contains('is-scrolling')) {
-        docEl.classList.add('is-scrolling');
-      }
-      if (scrollIdleTimer !== null) {
-        window.clearTimeout(scrollIdleTimer);
-      }
-      scrollIdleTimer = window.setTimeout(() => {
-        scrollIdleTimer = null;
-        docEl.classList.remove('is-scrolling');
-      }, 140);
-    };
-
     vv?.addEventListener('resize', handleScaleChange, { passive: true });
     window.addEventListener('resize', handleScaleChange, { passive: true });
-    document.addEventListener('scroll', handleAnyScroll, { passive: true, capture: true });
 
     return () => {
-      if (scrollIdleTimer !== null) {
-        window.clearTimeout(scrollIdleTimer);
-      }
       docEl.classList.remove('is-vv-zoomed');
       docEl.classList.remove('is-scrolling');
       vv?.removeEventListener('resize', handleScaleChange);
       window.removeEventListener('resize', handleScaleChange);
-      document.removeEventListener('scroll', handleAnyScroll, { capture: true });
     };
   }, []);
 

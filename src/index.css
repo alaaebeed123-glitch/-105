@@ -114,47 +114,13 @@ body {
   pointer-events: none;
 }
 
-/* Targeted GPU Compositing Mode during pinch-zoom or active scroll:
-   pauses decorative animations and turns off expensive Gaussian backdrop-filter on
-   specific chrome layers (never universal *) so frames stay locked smooth */
+/* Keep chrome layers visually stable during scroll and pinch-zoom (avoid abrupt
+   backdrop-filter/background swaps that cause visible flashes and full repaints) */
 html.is-vv-zoomed .silk-wave-bg-container,
 html.is-vv-zoomed .silk-wave-bg-container *,
 html.is-vv-zoomed .lesson-title-deco-line,
-html.is-vv-zoomed .deco-rosette,
-html.is-scrolling .silk-wave-bg-container,
-html.is-scrolling .silk-wave-bg-container *,
-html.is-scrolling .lesson-title-deco-line,
-html.is-scrolling .deco-rosette {
+html.is-vv-zoomed .deco-rosette {
   animation-play-state: paused !important;
-}
-
-html.is-vv-zoomed .unified-hero-pod,
-html.is-vv-zoomed .header-nav-actions,
-html.is-vv-zoomed .topic-dropdown-trigger,
-html.is-vv-zoomed .mushaf-sticky-hud,
-html.is-vv-zoomed .mushaf-hud-launcher,
-html.is-vv-zoomed .mushaf-nav-bar,
-html.is-vv-zoomed .mushaf-floating-tools,
-html.is-vv-zoomed .academy-portal-topbar,
-html.is-vv-zoomed .academy-portal-sidebar-surface,
-html.is-scrolling .unified-hero-pod,
-html.is-scrolling .header-nav-actions,
-html.is-scrolling .topic-dropdown-trigger,
-html.is-scrolling .mushaf-sticky-hud,
-html.is-scrolling .mushaf-hud-launcher,
-html.is-scrolling .mushaf-nav-bar,
-html.is-scrolling .mushaf-floating-tools,
-html.is-scrolling .academy-portal-topbar,
-html.is-scrolling .academy-portal-sidebar-surface {
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-}
-
-html.is-vv-zoomed .academy-portal-topbar,
-html.is-vv-zoomed .academy-portal-sidebar-surface,
-html.is-scrolling .academy-portal-topbar,
-html.is-scrolling .academy-portal-sidebar-surface {
-  background-color: rgba(0, 31, 122, 0.88) !important;
 }
 
 .app-view-host {
@@ -12640,15 +12606,9 @@ body.is-annotation-tool-active.is-laser-pointer-active.is-laser-over-ui
 }
 
 /* Pure GPU Compositing Mode during active pinch-zoom, scrolling, or dragging the pen dock/orb */
-html.is-vv-zoomed .apple-annotation-portal .apple-palette-launcher,
-html.is-vv-zoomed .apple-annotation-portal .apple-dock-morph-shell,
-html.is-vv-zoomed .apple-annotation-portal .apple-selected-stroke-bar,
 html.is-vv-zooming .apple-annotation-portal .apple-palette-launcher,
 html.is-vv-zooming .apple-annotation-portal .apple-dock-morph-shell,
 html.is-vv-zooming .apple-annotation-portal .apple-selected-stroke-bar,
-html.is-scrolling .apple-annotation-portal .apple-palette-launcher,
-html.is-scrolling .apple-annotation-portal .apple-dock-morph-shell,
-html.is-scrolling .apple-annotation-portal .apple-selected-stroke-bar,
 .apple-annotation-portal.is-vv-zooming .apple-palette-launcher,
 .apple-annotation-portal.is-vv-zooming .apple-dock-morph-shell,
 .apple-annotation-portal.is-vv-zooming .apple-selected-stroke-bar,
@@ -18754,18 +18714,10 @@ html.is-vv-zooming .apple-annotation-portal .apple-nib-svg,
 }
 
 /* Pure GPU Compositing Mode during active pinch-zoom, scrolling, or dragging the audio dock/orb */
-html.is-vv-zoomed .audio-dock-portal .audio-orb-btn:not(.is-playing),
-html.is-vv-zoomed .audio-dock-portal .audio-orb-mini-toggle,
-html.is-vv-zoomed .audio-dock-portal .audio-dock-status-pill,
-html.is-vv-zoomed .audio-dock-portal .audio-dock-shell,
 html.is-vv-zooming .audio-dock-portal .audio-orb-btn:not(.is-playing),
 html.is-vv-zooming .audio-dock-portal .audio-orb-mini-toggle,
 html.is-vv-zooming .audio-dock-portal .audio-dock-status-pill,
 html.is-vv-zooming .audio-dock-portal .audio-dock-shell,
-html.is-scrolling .audio-dock-portal .audio-orb-btn:not(.is-playing),
-html.is-scrolling .audio-dock-portal .audio-orb-mini-toggle,
-html.is-scrolling .audio-dock-portal .audio-dock-status-pill,
-html.is-scrolling .audio-dock-portal .audio-dock-shell,
 .audio-dock-portal.is-vv-zooming .audio-orb-btn:not(.is-playing),
 .audio-dock-portal.is-vv-zooming .audio-orb-mini-toggle,
 .audio-dock-portal.is-vv-zooming .audio-dock-status-pill,
@@ -18777,9 +18729,7 @@ html.is-scrolling .audio-dock-portal .audio-dock-shell,
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.985) 0%, rgba(246, 249, 253, 0.965) 100%);
 }
 
-html.is-vv-zoomed .audio-dock-portal .audio-orb-btn.is-playing,
 html.is-vv-zooming .audio-dock-portal .audio-orb-btn.is-playing,
-html.is-scrolling .audio-dock-portal .audio-orb-btn.is-playing,
 .audio-dock-portal.is-vv-zooming .audio-orb-btn.is-playing,
 .audio-dock-portal .audio-orb-btn.is-dragging.is-playing {
   backdrop-filter: none !important;

@@ -355,8 +355,12 @@ function buildStudentPayload(
 ) {
   const safeId = sanitizeId(student.id, 'stu');
   const level: StudentLevel = VALID_LEVELS.has(student.level) ? student.level : 'memorization';
+  const safeName = clampStr(student.name, 120).trim() || 'طالب';
+  const rawUpdatedAt = Number(student.updatedAt);
+  const safeClientUpdatedAt =
+    Number.isFinite(rawUpdatedAt) && rawUpdatedAt >= 0 ? Math.round(rawUpdatedAt) : Date.now();
   const base = {
-    name: clampStr(student.name || 'طالب', 120),
+    name: safeName,
     level,
     goal: clampStr(student.goal, 500),
     notes: clampStr(student.notes, 2000),
@@ -366,7 +370,7 @@ function buildStudentPayload(
       ? { whiteboard: stripUndefinedDeep(student.whiteboard) }
       : {}),
     ...(isPlainObject(student.book) ? { book: stripUndefinedDeep(student.book) } : {}),
-    clientUpdatedAt: Number(student.updatedAt) || Date.now(),
+    clientUpdatedAt: safeClientUpdatedAt,
     updatedAt: serverTimestamp(),
   };
 
@@ -548,18 +552,21 @@ export async function pushLocalChangesToCloud(uid: string): Promise<void> {
     if (lastVersion !== undefined && report.updatedAt <= lastVersion) continue;
     const path = `users/${uid}/reports/${safeId}`;
     const ref = doc(db, 'users', uid, 'reports', safeId);
+    let opType: OperationType = OperationType.GET;
     try {
       const existing = await getDoc(ref);
       if (!isAuthSessionActive(uid)) return;
       if (!existing.exists()) {
+        opType = OperationType.CREATE;
         await setDoc(ref, buildReportPayload(report, uid, true));
       } else {
+        opType = OperationType.UPDATE;
         await updateDoc(ref, buildReportPayload(report, uid, false));
       }
       pushedReportVersions.set(safeId, report.updatedAt);
     } catch (error) {
       if (!isAuthSessionActive(uid)) return;
-      handleFirestoreError(error, OperationType.WRITE, path);
+      handleFirestoreError(error, opType, path);
     }
   }
 
@@ -571,18 +578,21 @@ export async function pushLocalChangesToCloud(uid: string): Promise<void> {
     if (lastVersion !== undefined && student.updatedAt <= lastVersion) continue;
     const path = `users/${uid}/students/${safeId}`;
     const ref = doc(db, 'users', uid, 'students', safeId);
+    let opType: OperationType = OperationType.GET;
     try {
       const existing = await getDoc(ref);
       if (!isAuthSessionActive(uid)) return;
       if (!existing.exists()) {
+        opType = OperationType.CREATE;
         await setDoc(ref, buildStudentPayload(student, uid, true));
       } else {
+        opType = OperationType.UPDATE;
         await updateDoc(ref, buildStudentPayload(student, uid, false));
       }
       pushedStudentVersions.set(safeId, student.updatedAt);
     } catch (error) {
       if (!isAuthSessionActive(uid)) return;
-      handleFirestoreError(error, OperationType.WRITE, path);
+      handleFirestoreError(error, opType, path);
     }
   }
 

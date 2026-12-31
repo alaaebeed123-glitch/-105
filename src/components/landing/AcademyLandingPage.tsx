@@ -176,8 +176,15 @@ export const AcademyLandingPage: React.FC<AcademyLandingPageProps> = ({
   const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0);
 
   useEffect(() => {
-    const onScroll = () => setIsScrolled(window.scrollY > 40);
-    onScroll();
+    let lastScrolled = window.scrollY > 40;
+    setIsScrolled(lastScrolled);
+    const onScroll = () => {
+      const next = window.scrollY > 40;
+      if (next !== lastScrolled) {
+        lastScrolled = next;
+        setIsScrolled(next);
+      }
+    };
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
