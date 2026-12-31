@@ -45,6 +45,7 @@ const MushafIndexModalInner: React.FC<MushafIndexModalProps> = ({
   const [selectedJuzFilter, setSelectedJuzFilter] = useState<number>(0);
   const bodyRef = useRef<HTMLDivElement | null>(null);
   const backdropRef = useRef<HTMLDivElement | null>(null);
+  const scrimRef = useRef<HTMLDivElement | null>(null);
   const cardRef = useRef<HTMLDivElement | null>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
@@ -66,8 +67,9 @@ const MushafIndexModalInner: React.FC<MushafIndexModalProps> = ({
   useEffect(() => {
     if (!isOpen) return;
     const backdropEl = backdropRef.current;
+    const scrimEl = scrimRef.current;
     const cardEl = cardRef.current;
-    if (!backdropEl || !cardEl) return;
+    if (!backdropEl || !scrimEl || !cardEl) return;
 
     let active = false;
     let dragging = false;
@@ -80,9 +82,9 @@ const MushafIndexModalInner: React.FC<MushafIndexModalProps> = ({
 
     const resetVisuals = () => {
       cardEl.classList.remove('is-sheet-dragging');
-      backdropEl.classList.remove('is-sheet-dragging');
+      scrimEl.classList.remove('is-sheet-dragging');
       cardEl.style.transform = '';
-      backdropEl.style.opacity = '';
+      scrimEl.style.opacity = '';
     };
 
     const isMobileSheet = () =>
@@ -92,7 +94,7 @@ const MushafIndexModalInner: React.FC<MushafIndexModalProps> = ({
 
     const onBackdropTouchMove = (e: TouchEvent) => {
       if (!isMobileSheet()) return;
-      if (e.target === backdropEl && e.cancelable) {
+      if ((e.target === backdropEl || e.target === scrimEl) && e.cancelable) {
         e.preventDefault();
       }
     };
@@ -155,7 +157,7 @@ const MushafIndexModalInner: React.FC<MushafIndexModalProps> = ({
         if (dy > 8 && Math.abs(dy) >= Math.abs(dx)) {
           dragging = true;
           cardEl.classList.add('is-sheet-dragging');
-          backdropEl.classList.add('is-sheet-dragging');
+          scrimEl.classList.add('is-sheet-dragging');
         } else {
           if (fromChrome && e.cancelable) e.preventDefault();
           return;
@@ -166,9 +168,9 @@ const MushafIndexModalInner: React.FC<MushafIndexModalProps> = ({
       const clampedDy = Math.max(0, dy);
       lastDy = clampedDy;
       const sheetHeight = Math.max(240, cardEl.offsetHeight || window.innerHeight * 0.76);
-      const fade = Math.max(0.18, 1 - clampedDy / sheetHeight);
+      const fade = Math.max(0, 1 - clampedDy / sheetHeight);
       cardEl.style.transform = `translate3d(0, ${clampedDy}px, 0)`;
-      backdropEl.style.opacity = String(fade);
+      scrimEl.style.opacity = String(fade);
     };
 
     const onTouchEnd = () => {
@@ -262,9 +264,15 @@ const MushafIndexModalInner: React.FC<MushafIndexModalProps> = ({
       aria-hidden={!isOpen}
       inert={!isOpen}
       onClick={(e) => {
-        if (isOpen && e.target === e.currentTarget) onClose();
+        if (isOpen && (e.target === e.currentTarget || e.target === scrimRef.current)) onClose();
       }}
     >
+      <div
+        ref={scrimRef}
+        className={`mushaf-index-scrim ${isOpen ? 'is-open' : ''}`}
+        data-mushaf-theme={paperTheme}
+        aria-hidden="true"
+      />
       <div
         ref={cardRef}
         className={`mushaf-index-card ${isOpen ? 'is-open' : ''}`}

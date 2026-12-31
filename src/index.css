@@ -9876,51 +9876,51 @@ footer#main-footer {
 :is(#panel-apply > #card-level3-apply > #sub-surah > #surah-frame, #mushaf-standalone-shell > #sub-surah) .mushaf-word.is-hifz-hidden::after {
   content: '';
   position: absolute;
-  inset: 11% -2px;
-  border-radius: 7px;
-  background: #EDE4D0;
-  border: 1px solid rgba(120, 98, 62, 0.22);
+  inset: 22% -0.11em;
+  border-radius: 4px;
+  background: #EFE8D8;
+  border: none;
   box-shadow: none;
   pointer-events: none;
   z-index: 2;
-  transition: background-color 0.14s ease, border-color 0.14s ease;
+  transition: background-color 0.14s ease;
+}
+
+:is(#panel-apply > #card-level3-apply > #sub-surah > #surah-frame, #mushaf-standalone-shell > #sub-surah) .mushaf-word.is-hifz-hidden:has(+ .ayah-num)::after,
+:is(#panel-apply > #card-level3-apply > #sub-surah > #surah-frame, #mushaf-standalone-shell > #sub-surah) .mushaf-word.is-hifz-revealed:has(+ .ayah-num)::after {
+  inset-inline-end: 0;
 }
 
 :is(#panel-apply > #card-level3-apply > #sub-surah > #surah-frame, #mushaf-standalone-shell > #sub-surah) .mushaf-page-sheet[data-mushaf-theme="white"] .mushaf-word.is-hifz-hidden::after {
-  background: #ECEFF4;
-  border-color: rgba(100, 116, 139, 0.24);
+  background: #F0F2F5;
 }
 
 :is(#panel-apply > #card-level3-apply > #sub-surah > #surah-frame, #mushaf-standalone-shell > #sub-surah) .mushaf-page-sheet[data-mushaf-theme="sepia"] .mushaf-word.is-hifz-hidden::after {
-  background: #E3D2B2;
-  border-color: rgba(146, 64, 14, 0.24);
+  background: #E8DAC0;
 }
 
 @media (hover: hover) {
   :is(#panel-apply > #card-level3-apply > #sub-surah > #surah-frame, #mushaf-standalone-shell > #sub-surah) .mushaf-word.is-hifz-hidden:hover::after {
-    background: #E6DABF;
-    border-color: rgba(0, 53, 209, 0.28);
+    background: #E7DFCA;
     box-shadow: none;
   }
 
   :is(#panel-apply > #card-level3-apply > #sub-surah > #surah-frame, #mushaf-standalone-shell > #sub-surah) .mushaf-page-sheet[data-mushaf-theme="white"] .mushaf-word.is-hifz-hidden:hover::after {
-    background: #E3E9F3;
-    border-color: rgba(0, 53, 209, 0.3);
+    background: #E5EAF1;
   }
 
   :is(#panel-apply > #card-level3-apply > #sub-surah > #surah-frame, #mushaf-standalone-shell > #sub-surah) .mushaf-page-sheet[data-mushaf-theme="sepia"] .mushaf-word.is-hifz-hidden:hover::after {
-    background: #DAC6A1;
-    border-color: rgba(146, 64, 14, 0.42);
+    background: #DECBA9;
   }
 }
 
 :is(#panel-apply > #card-level3-apply > #sub-surah > #surah-frame, #mushaf-standalone-shell > #sub-surah) .mushaf-word.is-hifz-revealed::after {
   content: '';
   position: absolute;
-  inset: 11% -2px;
-  border-radius: 7px;
-  background: #EDE4D0;
-  border: 1px solid rgba(120, 98, 62, 0.22);
+  inset: 22% -0.11em;
+  border-radius: 4px;
+  background: #EFE8D8;
+  border: none;
   box-shadow: none;
   pointer-events: none;
   z-index: 3;
@@ -9929,13 +9929,11 @@ footer#main-footer {
 }
 
 :is(#panel-apply > #card-level3-apply > #sub-surah > #surah-frame, #mushaf-standalone-shell > #sub-surah) .mushaf-page-sheet[data-mushaf-theme="white"] .mushaf-word.is-hifz-revealed::after {
-  background: #ECEFF4;
-  border-color: rgba(100, 116, 139, 0.24);
+  background: #F0F2F5;
 }
 
 :is(#panel-apply > #card-level3-apply > #sub-surah > #surah-frame, #mushaf-standalone-shell > #sub-surah) .mushaf-page-sheet[data-mushaf-theme="sepia"] .mushaf-word.is-hifz-revealed::after {
-  background: #E3D2B2;
-  border-color: rgba(146, 64, 14, 0.24);
+  background: #E8DAC0;
 }
 
 :is(#panel-apply > #card-level3-apply > #sub-surah > #surah-frame, #mushaf-standalone-shell > #sub-surah) .mushaf-word.is-hifz-revealed .mushaf-word-text,
@@ -12222,20 +12220,19 @@ body.is-reading-classroom .global-tape-hotspots-layer {
 .mushaf-lens-word.is-hifz-hidden::after {
   content: '';
   position: absolute;
-  inset: 10% -3px;
-  border-radius: 9px;
+  inset: 20% -0.1em;
+  border-radius: 5px;
   z-index: 2;
-  background: #EDE4D0;
-  border: 1px solid rgba(120, 98, 62, 0.22);
+  background: #EFE8D8;
+  border: none;
   box-shadow: none;
   pointer-events: none;
-  transition: background-color 0.14s ease, border-color 0.14s ease;
+  transition: background-color 0.14s ease;
 }
 
 @media (hover: hover) {
   .mushaf-lens-word.is-hifz-hidden:hover::after {
-    background: #E6DABF;
-    border-color: rgba(0, 53, 209, 0.28);
+    background: #E7DFCA;
     box-shadow: none;
   }
 }
@@ -12243,11 +12240,11 @@ body.is-reading-classroom .global-tape-hotspots-layer {
 .mushaf-lens-word.is-hifz-revealed::after {
   content: '';
   position: absolute;
-  inset: 10% -3px;
-  border-radius: 9px;
+  inset: 20% -0.1em;
+  border-radius: 5px;
   z-index: 3;
-  background: #EDE4D0;
-  border: 1px solid rgba(120, 98, 62, 0.22);
+  background: #EFE8D8;
+  border: none;
   box-shadow: none;
   pointer-events: none;
   will-change: opacity;
@@ -12255,18 +12252,15 @@ body.is-reading-classroom .global-tape-hotspots-layer {
 }
 
 .mushaf-liquid-lens-card[data-mushaf-theme="white"] .mushaf-lens-word.is-hifz-revealed::after {
-  background: #ECEFF4;
-  border-color: rgba(100, 116, 139, 0.24);
+  background: #F0F2F5;
 }
 
 .mushaf-liquid-lens-card[data-mushaf-theme="sepia"] .mushaf-lens-word.is-hifz-revealed::after {
-  background: #E3D2B2;
-  border-color: rgba(146, 64, 14, 0.24);
+  background: #E8DAC0;
 }
 
 .mushaf-liquid-lens-card[data-mushaf-theme="night"] .mushaf-lens-word.is-hifz-revealed::after {
-  background: #1A2438;
-  border-color: rgba(148, 163, 184, 0.22);
+  background: #1E293D;
 }
 
 .mushaf-lens-word.is-hifz-revealed .mushaf-lens-word-text {
@@ -29212,20 +29206,19 @@ textarea,
 }
 
 :is(#panel-apply > #card-level3-apply > #sub-surah > #surah-frame, #mushaf-standalone-shell > #sub-surah) .mushaf-page-sheet[data-mushaf-theme="night"] .mushaf-word.is-hifz-hidden::after {
-  background: #1A2438;
-  border-color: rgba(148, 163, 184, 0.22);
+  background: #1E293D;
+  border: none;
   box-shadow: none;
 }
 
 :is(#panel-apply > #card-level3-apply > #sub-surah > #surah-frame, #mushaf-standalone-shell > #sub-surah) .mushaf-page-sheet[data-mushaf-theme="night"] .mushaf-word.is-hifz-revealed::after {
-  background: #1A2438;
-  border-color: rgba(148, 163, 184, 0.22);
+  background: #1E293D;
+  border: none;
 }
 
 @media (hover: hover) {
   :is(#panel-apply > #card-level3-apply > #sub-surah > #surah-frame, #mushaf-standalone-shell > #sub-surah) .mushaf-page-sheet[data-mushaf-theme="night"] .mushaf-word.is-hifz-hidden:hover::after {
-    background: #21304C;
-    border-color: rgba(147, 197, 253, 0.48);
+    background: #26354E;
   }
 }
 
@@ -29296,37 +29289,34 @@ textarea,
 }
 
 .mushaf-liquid-lens-card[data-mushaf-theme="white"] .mushaf-lens-word.is-hifz-hidden::after {
-  background: #ECEFF4;
-  border-color: rgba(100, 116, 139, 0.24);
+  background: #F0F2F5;
+  border: none;
   box-shadow: none;
 }
 
 .mushaf-liquid-lens-card[data-mushaf-theme="sepia"] .mushaf-lens-word.is-hifz-hidden::after {
-  background: #E3D2B2;
-  border-color: rgba(146, 64, 14, 0.24);
+  background: #E8DAC0;
+  border: none;
   box-shadow: none;
 }
 
 .mushaf-liquid-lens-card[data-mushaf-theme="night"] .mushaf-lens-word.is-hifz-hidden::after {
-  background: #1A2438;
-  border-color: rgba(148, 163, 184, 0.22);
+  background: #1E293D;
+  border: none;
   box-shadow: none;
 }
 
 @media (hover: hover) {
   .mushaf-liquid-lens-card[data-mushaf-theme="white"] .mushaf-lens-word.is-hifz-hidden:hover::after {
-    background: #E3E9F3;
-    border-color: rgba(0, 53, 209, 0.3);
+    background: #E5EAF1;
   }
 
   .mushaf-liquid-lens-card[data-mushaf-theme="sepia"] .mushaf-lens-word.is-hifz-hidden:hover::after {
-    background: #DAC6A1;
-    border-color: rgba(146, 64, 14, 0.42);
+    background: #DECBA9;
   }
 
   .mushaf-liquid-lens-card[data-mushaf-theme="night"] .mushaf-lens-word.is-hifz-hidden:hover::after {
-    background: #21304C;
-    border-color: rgba(147, 197, 253, 0.48);
+    background: #26354E;
   }
 }
 
@@ -36958,6 +36948,10 @@ body:has(.app-view-host.is-active .games-program-shell) #main-footer {
 
 /* Night theme harmony — flat matte #111827 matching Night Mushaf (desktop + mobile) */
 .mushaf-modal-backdrop.is-index-backdrop[data-mushaf-theme="night"] {
+  background: transparent;
+}
+
+.mushaf-index-scrim[data-mushaf-theme="night"] {
   background: rgba(2, 6, 16, 0.72);
 }
 
@@ -37093,7 +37087,44 @@ body:has(.app-view-host.is-active .games-program-shell) #main-footer {
 }
 
 /* Always-mounted GPU-transitioned Index & Search Sheets (desktop + mobile) */
-.mushaf-modal-backdrop.is-index-backdrop,
+.mushaf-modal-backdrop.is-index-backdrop {
+  visibility: hidden;
+  pointer-events: none;
+  opacity: 1;
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  transition: visibility 0s linear 0.22s;
+}
+
+.mushaf-modal-backdrop.is-index-backdrop.is-open {
+  visibility: visible;
+  pointer-events: auto;
+  opacity: 1;
+  transition: visibility 0s linear 0s;
+}
+
+.mushaf-index-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  background: rgba(11, 22, 48, 0.42);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  opacity: 0;
+  pointer-events: auto;
+  transition: opacity 0.2s ease-out;
+}
+
+.mushaf-index-scrim.is-open {
+  opacity: 1;
+  transition: opacity 0.22s ease-out;
+}
+
+.mushaf-index-scrim.is-sheet-dragging {
+  transition: none !important;
+}
+
 .mushaf-modal-backdrop.is-search-backdrop {
   visibility: hidden;
   pointer-events: none;
@@ -37101,7 +37132,6 @@ body:has(.app-view-host.is-active .games-program-shell) #main-footer {
   transition: opacity 0.18s ease-out, visibility 0s linear 0.18s;
 }
 
-.mushaf-modal-backdrop.is-index-backdrop.is-open,
 .mushaf-modal-backdrop.is-search-backdrop.is-open {
   visibility: visible;
   pointer-events: auto;
@@ -37111,12 +37141,15 @@ body:has(.app-view-host.is-active .games-program-shell) #main-footer {
 
 .mushaf-index-card,
 .mushaf-search-card {
+  position: relative;
+  z-index: 1;
   transform: translate3d(0, 12px, 0);
   transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .mushaf-index-card {
   width: min(760px, 100%);
+  opacity: 1;
 }
 
 .mushaf-index-card.is-open,
@@ -37225,24 +37258,48 @@ body:has(.app-view-host.is-active .games-program-shell) #main-footer {
     justify-content: center;
     padding: 0;
     overflow: hidden;
-    background: rgba(8, 18, 42, 0.44);
+    background: transparent;
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
     overscroll-behavior: none;
     touch-action: none;
-    will-change: opacity;
-    transition: opacity 0.2s ease-out, visibility 0s linear 0.2s;
+    transition: visibility 0s linear 0.24s;
   }
 
   .mushaf-modal-backdrop.is-index-backdrop.is-open {
-    transition: opacity 0.22s ease-out, visibility 0s linear 0s;
+    transition: visibility 0s linear 0s;
   }
 
-  .mushaf-modal-backdrop.is-index-backdrop.is-sheet-dragging {
+  .mushaf-index-scrim {
+    /* Keep the top safe-area clear on light themes so iPhone Safari does not darken the status bar */
+    background: linear-gradient(
+      to bottom,
+      rgba(8, 18, 42, 0) 0%,
+      rgba(8, 18, 42, 0.08) max(46px, env(safe-area-inset-top, 0px)),
+      rgba(8, 18, 42, 0.28) 28%,
+      rgba(8, 18, 42, 0.38) 100%
+    );
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    will-change: opacity;
+    transition: opacity 0.22s ease-out;
+  }
+
+  .mushaf-index-scrim[data-mushaf-theme="night"] {
+    background: rgba(2, 6, 16, 0.64);
+  }
+
+  .mushaf-index-scrim.is-open {
+    transition: opacity 0.24s ease-out;
+  }
+
+  .mushaf-index-scrim.is-sheet-dragging {
     transition: none !important;
   }
 
   .mushaf-index-card {
+    position: relative;
+    z-index: 1;
     width: 100%;
     max-width: 100%;
     height: 76dvh;
@@ -37250,6 +37307,7 @@ body:has(.app-view-host.is-active .games-program-shell) #main-footer {
     border-radius: 20px 20px 0 0;
     border-inline: none;
     border-bottom: none;
+    opacity: 1 !important;
     box-shadow: 0 -8px 24px -8px rgba(8, 18, 42, 0.22);
     contain: layout style paint;
     backface-visibility: hidden;
@@ -37257,7 +37315,7 @@ body:has(.app-view-host.is-active .games-program-shell) #main-footer {
     will-change: transform;
     overscroll-behavior: none;
     transform: translate3d(0, 100%, 0);
-    transition: transform 0.2s cubic-bezier(0.4, 0, 1, 1);
+    transition: transform 0.22s cubic-bezier(0.4, 0, 1, 1);
   }
 
   .mushaf-index-card.is-open {
@@ -37704,6 +37762,7 @@ body:has(.app-view-host.is-active .games-program-shell) #main-footer {
 
 @media (prefers-reduced-motion: reduce) {
   .mushaf-modal-backdrop.is-index-backdrop,
+  .mushaf-index-scrim,
   .mushaf-index-card {
     transition: none;
   }
@@ -38520,19 +38579,17 @@ body:has(.app-view-host.is-active .games-program-shell) #main-footer {
   }
 
   .mushaf-mobile-float-pen {
-    gap: 3px;
-    padding: 5px 7px;
+    justify-content: center;
+    gap: 5px;
+    padding: 5px 10px;
   }
 
   .mushaf-mobile-float-pen-scroll {
     display: flex;
     align-items: center;
-    gap: 2px;
-    flex: 1 1 auto;
+    gap: 4px;
+    flex: 0 0 auto;
     min-width: 0;
-    overflow-x: auto;
-    scrollbar-width: none;
-    -webkit-overflow-scrolling: touch;
   }
 
   .mushaf-mobile-float-pen-scroll::-webkit-scrollbar {

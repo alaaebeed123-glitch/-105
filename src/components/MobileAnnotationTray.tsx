@@ -2,12 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {
   Eraser,
   Highlighter,
-  MousePointer2,
   PenTool,
-  Pencil,
-  Redo2,
-  Sparkles,
-  SquareDashed,
   Trash2,
   Undo2,
   X,
@@ -32,13 +27,9 @@ interface ToolDef {
 }
 
 const MOBILE_TOOLS: readonly ToolDef[] = [
-  { id: 'cursor', label: 'تصفح', Icon: MousePointer2 },
   { id: 'pen', label: 'قلم', Icon: PenTool },
-  { id: 'pencil', label: 'رصاص', Icon: Pencil },
   { id: 'highlighter', label: 'تمييز', Icon: Highlighter },
-  { id: 'tape', label: 'شريط', Icon: SquareDashed },
   { id: 'eraser', label: 'ممحاة', Icon: Eraser },
-  { id: 'laser', label: 'ليزر', Icon: Sparkles },
 ];
 
 function getToolPalette(tool: AnnotationTool): readonly ColorSwatch[] {
@@ -70,10 +61,8 @@ export const MobileAnnotationTray: React.FC<MobileAnnotationTrayProps> = ({ onCl
     eraserSettings,
     updateEraserSettings,
     undo,
-    redo,
     clearSurface,
     canUndo,
-    canRedo,
     activeStrokeCount,
   } = useAnnotation();
 
@@ -91,6 +80,19 @@ export const MobileAnnotationTray: React.FC<MobileAnnotationTrayProps> = ({ onCl
       setShowPropsPopover(false);
     }
   }, [activeTool]);
+
+  useEffect(() => {
+    // Opening the simplified mobile pen bar activates the pen right away so the user can draw immediately
+    if (
+      activeTool !== 'pen' &&
+      activeTool !== 'highlighter' &&
+      activeTool !== 'eraser'
+    ) {
+      setActiveTool('pen');
+    }
+    // Run only when the tray mounts
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const activeColorConfig = (() => {
     if (activeTool === 'pen') {
@@ -366,17 +368,6 @@ export const MobileAnnotationTray: React.FC<MobileAnnotationTrayProps> = ({ onCl
           onClick={() => undo()}
         >
           <Undo2 className="h-[15px] w-[15px]" strokeWidth={1.9} aria-hidden="true" />
-        </button>
-
-        <button
-          type="button"
-          className="mushaf-mobile-float-icon-btn"
-          disabled={!canRedo}
-          aria-label="إعادة"
-          title="إعادة"
-          onClick={() => redo()}
-        >
-          <Redo2 className="h-[15px] w-[15px]" strokeWidth={1.9} aria-hidden="true" />
         </button>
 
         <button

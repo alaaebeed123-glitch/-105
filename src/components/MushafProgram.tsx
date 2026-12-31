@@ -7004,10 +7004,18 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
                             }`}
                             onClick={(e) => {
                               e.stopPropagation();
-                              handleSaveBookmark();
+                              if (currentPageBookmark) {
+                                removeMushafBookmark(currentPageBookmark.id);
+                              } else {
+                                handleSaveBookmark();
+                              }
                             }}
-                            title="حفظ علامة التوقف"
-                            aria-label="حفظ علامة التوقف لهذه الصفحة"
+                            title={currentPageBookmark ? 'إلغاء علامة التوقف' : 'حفظ علامة التوقف'}
+                            aria-label={
+                              currentPageBookmark
+                                ? 'إلغاء علامة التوقف لهذه الصفحة'
+                                : 'حفظ علامة التوقف لهذه الصفحة'
+                            }
                           >
                             {currentPageBookmark ? (
                               <BookmarkCheck className="h-[19px] w-[19px]" strokeWidth={2} aria-hidden="true" />
