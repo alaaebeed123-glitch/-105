@@ -1046,9 +1046,15 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
     });
   }, [audioTarget, isAudioPlaying]);
 
+  const isMobileMushafViewport = () =>
+    typeof window !== 'undefined' &&
+    window.matchMedia(
+      '(max-width: 640px), (orientation: landscape) and (max-height: 540px) and (max-width: 1024px)'
+    ).matches;
+
   useEffect(() => {
     if (variant !== 'standalone' || !isAnnotationPaletteOpen) return;
-    if (typeof window !== 'undefined' && window.innerWidth <= 640) {
+    if (isMobileMushafViewport()) {
       setAnnotationPaletteOpen(false);
       setMobileFloatingBar('pen');
     }
@@ -1182,7 +1188,9 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
     };
     const DEFAULT_THEME_COLOR = '#003BE0';
     const metaTheme = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
-    const mq = window.matchMedia('(max-width: 640px)');
+    const mq = window.matchMedia(
+      '(max-width: 640px), (orientation: landscape) and (max-height: 540px) and (max-width: 1024px)'
+    );
 
     const applyThemeColor = () => {
       const nextColor = mq.matches ? THEME_COLORS[mushafPaperTheme] : DEFAULT_THEME_COLOR;
@@ -1610,11 +1618,18 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
       const availableWidth = node.clientWidth - padX;
       if (availableWidth <= 0) return false;
 
+      const isPhoneLandscape =
+        variant === 'standalone' &&
+        typeof window !== 'undefined' &&
+        window.matchMedia(
+          '(orientation: landscape) and (max-height: 540px) and (max-width: 1024px)'
+        ).matches;
       const currentIso = isolatedPageInfoRef.current;
-      const effectiveBodyHeight =
-        currentIso && currentIso.isCompacted && currentIso.keptCount > 0
-          ? (node.clientHeight * currentIso.totalSlots) / currentIso.keptCount
-          : node.clientHeight;
+      const effectiveBodyHeight = isPhoneLandscape
+        ? 0
+        : currentIso && currentIso.isCompacted && currentIso.keptCount > 0
+        ? (node.clientHeight * currentIso.totalSlots) / currentIso.keptCount
+        : node.clientHeight;
 
       const computedSize = computeAndCacheUniformFontSize(
         activeSinglePageData,
@@ -4161,7 +4176,7 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
 
       if (opts?.openBar !== false) {
         setIsAudioBarOpen(true);
-        if (variant === 'standalone' && typeof window !== 'undefined' && window.innerWidth <= 640) {
+        if (variant === 'standalone' && isMobileMushafViewport()) {
           setMobileFloatingBar('audio');
         }
       }
@@ -6868,7 +6883,7 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
                 onClick={
                   isStandalone
                     ? (e) => {
-                        if (typeof window === 'undefined' || window.innerWidth > 640) return;
+                        if (!isMobileMushafViewport()) return;
                         if (mobileTapSuppressedRef.current) {
                           mobileTapSuppressedRef.current = false;
                           return;
@@ -7275,7 +7290,7 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
                       onClick={
                         isStandalone
                           ? (e) => {
-                              if (typeof window === 'undefined' || window.innerWidth > 640) return;
+                              if (!isMobileMushafViewport()) return;
                               e.stopPropagation();
                               toggleMobileDock();
                             }
@@ -7881,7 +7896,7 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
           paperTheme={mushafPaperTheme}
         />
       )}
-      {isActive && tafsirTarget !== null && (
+      {isActive && (
         <TafsirModal
           target={tafsirTarget}
           onClose={() => setTafsirTarget(null)}

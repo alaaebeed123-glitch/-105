@@ -20,6 +20,7 @@ import {
   REPORT_AYAH_CONTEXT_ORDER,
   type ReportAyahContextMode,
 } from './reports/reportStore';
+import { loadSavedTafsirEdition, prefetchSurahTafsir } from '../utils/tafsirData';
 
 export interface AyahQuickActionTarget {
   surahId: number;
@@ -113,6 +114,11 @@ export const AyahQuickActionBar: React.FC<AyahQuickActionBarProps> = ({
     setOpenMenu(null);
     setPendingScopeMode(null);
   }, [target?.surahId, target?.ayahNum]);
+
+  useEffect(() => {
+    if (!target?.surahId) return;
+    prefetchSurahTafsir(loadSavedTafsirEdition(), target.surahId);
+  }, [target?.surahId]);
 
   const computeMenuAlignStart = useCallback(
     (wrapEl: HTMLDivElement | null, menuMinWidth = 176): boolean => {

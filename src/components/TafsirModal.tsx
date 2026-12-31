@@ -183,7 +183,6 @@ export const TafsirModal: React.FC<TafsirModalProps> = ({
   const [copiedTafsir, setCopiedTafsir] = useState(false);
   const [sharedFeedback, setSharedFeedback] = useState(false);
   const [showDelayedSkeleton, setShowDelayedSkeleton] = useState(false);
-  const [isClosing, setIsClosing] = useState(false);
   const [isMobileExpanded, setIsMobileExpanded] = useState(false);
   const [showMobileFontPopover, setShowMobileFontPopover] = useState(false);
   const [stepDirection, setStepDirection] = useState<'none' | 'next' | 'prev'>('none');
@@ -193,11 +192,17 @@ export const TafsirModal: React.FC<TafsirModalProps> = ({
   });
   const [isDraggingAyah, setIsDraggingAyah] = useState(false);
 
+  const lastTargetRef = useRef<TafsirAyahTarget | null>(target);
+  if (target) {
+    lastTargetRef.current = target;
+  }
+  const isModalOpen = Boolean(target);
+  const displayTarget = target ?? lastTargetRef.current;
+
   const bodyScrollRef = useRef<HTMLDivElement>(null);
   const ayahWrapRef = useRef<HTMLDivElement>(null);
   const ayahTextRef = useRef<HTMLParagraphElement>(null);
   const dragCleanupRef = useRef<(() => void) | null>(null);
-  const closeTimerRef = useRef<number | null>(null);
   const feedbackTimersRef = useRef<number[]>([]);
   const modalCardRef = useRef<HTMLDivElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
@@ -222,44 +227,26 @@ export const TafsirModal: React.FC<TafsirModalProps> = ({
 
   useEffect(() => {
     return () => {
-      if (closeTimerRef.current !== null) {
-        window.clearTimeout(closeTimerRef.current);
-      }
       feedbackTimersRef.current.forEach((id) => window.clearTimeout(id));
       feedbackTimersRef.current = [];
     };
   }, []);
 
   useEffect(() => {
-    if (target) {
-      setIsClosing(false);
+    if (!isModalOpen) {
+      setShowMobileFontPopover(false);
     }
-  }, [target]);
+  }, [isModalOpen]);
 
   const requestClose = useCallback(() => {
-    if (isClosing) return;
-    const prefersReduced =
-      typeof window !== 'undefined' &&
-      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    if (prefersReduced) {
-      onClose();
-      return;
-    }
-    setIsClosing(true);
     setShowMobileFontPopover(false);
-    if (closeTimerRef.current !== null) {
-      window.clearTimeout(closeTimerRef.current);
-    }
-    closeTimerRef.current = window.setTimeout(() => {
-      closeTimerRef.current = null;
-      onClose();
-    }, EXIT_ANIM_MS);
-  }, [isClosing, onClose]);
+    onClose();
+  }, [onClose]);
 
-  const surahMeta = target ? surahMetaMap.get(target.surahId) : undefined;
+  const surahMeta = displayTarget ? surahMetaMap.get(displayTarget.surahId) : undefined;
   const totalAyat = surahMeta?.totalAyat ?? 1;
   const surahName = surahMeta?.name ?? '';
-  const activeDataKey = target ? `${editionId}:${target.surahId}` : null;
+  const activeDataKey = displayTarget ? `${editionId}:${displayTarget.surahId}` : null;
 
   const activeEdition = useMemo(
     () => TAFSIR_EDITIONS.find((ed) => ed.id === editionId) ?? TAFSIR_EDITIONS[0],
@@ -267,11 +254,11 @@ export const TafsirModal: React.FC<TafsirModalProps> = ({
   );
 
   const extractedAyah = useMemo(() => {
-    if (!target) return { text: '', pageNum: null };
-    return extractAyahTextFromDataset(mushafDataset, target.surahId, target.ayahNum);
-  }, [mushafDataset, target]);
+    if (!displayTarget) return { text: '', pageNum: null };
+    return extractAyahTextFromDataset(mushafDataset, displayTarget.surahId, displayTarget.ayahNum);
+  }, [mushafDataset, displayTarget]);
 
-  const cachedSyncMap = target ? getCachedSurahTafsir(editionId, target.surahId) : null;
+  const cachedSyncMap = displayTarget ? getCachedSurahTafsir(editionId, displayTarget.surahId) : null;
 
   useEffect(() => {
     if (!target || !activeDataKey) return;
@@ -330,6 +317,8 @@ export const TafsirModal: React.FC<TafsirModalProps> = ({
   }, []);
 
   useEffect(() => {
+    if (!isModalOpen) return;
+    if (typeof window !== 'undefined' && window.innerWidth <= 640) return;
     const wrap = ayahWrapRef.current;
     const textEl = ayahTextRef.current;
     if (!wrap || !textEl || !extractedAyah.text) {
@@ -370,7 +359,7 @@ export const TafsirModal: React.FC<TafsirModalProps> = ({
       ro?.disconnect();
       window.removeEventListener('resize', scheduleFadeUpdate);
     };
-  }, [target?.surahId, target?.ayahNum, extractedAyah.text, updateAyahScrollFade]);
+  }, [isModalOpen, displayTarget?.surahId, displayTarget?.ayahNum, extractedAyah.text, updateAyahScrollFade]);
 
   const handleAyahPointerDown = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
     if (e.pointerType !== 'mouse' || e.button !== 0) return;
@@ -408,8 +397,8 @@ export const TafsirModal: React.FC<TafsirModalProps> = ({
     };
   }, []);
 
-  const canStepPrev = Boolean(target && target.ayahNum > 1);
-  const canStepNext = Boolean(target && target.ayahNum < totalAyat);
+  const canStepPrev = Boolean(displayTarget && displayTarget.ayahNum > 1);
+  const canStepNext = Boolean(displayTarget && displayTarget.ayahNum < totalAyat);
 
   const handleStepAyah = useCallback(
     (delta: -1 | 1) => {
@@ -421,8 +410,6 @@ export const TafsirModal: React.FC<TafsirModalProps> = ({
     },
     [target, totalAyat, onChangeTarget]
   );
-
-  const isModalOpen = Boolean(target);
 
   useEffect(() => {
     if (!isModalOpen) return;
@@ -485,8 +472,12 @@ export const TafsirModal: React.FC<TafsirModalProps> = ({
 
   useEffect(() => {
     if (!target) return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    // Skip body overflow lock on mobile to avoid a full-page reflow when opening the bottom sheet
+    const lockBodyOverflow = typeof window !== 'undefined' && window.innerWidth > 640;
+    const prevOverflow = lockBodyOverflow ? document.body.style.overflow : '';
+    if (lockBodyOverflow) {
+      document.body.style.overflow = 'hidden';
+    }
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -506,7 +497,9 @@ export const TafsirModal: React.FC<TafsirModalProps> = ({
 
     window.addEventListener('keydown', handleKeyDown, true);
     return () => {
-      document.body.style.overflow = prevOverflow;
+      if (lockBodyOverflow) {
+        document.body.style.overflow = prevOverflow;
+      }
       window.removeEventListener('keydown', handleKeyDown, true);
     };
   }, [target, requestClose, handleStepAyah]);
@@ -541,17 +534,18 @@ export const TafsirModal: React.FC<TafsirModalProps> = ({
     return () => window.clearTimeout(timer);
   }, [showLoading, activeDataKey]);
 
-  const currentTafsirText = target && activeMap ? activeMap.get(target.ayahNum) ?? '' : '';
+  const currentTafsirText =
+    displayTarget && activeMap ? activeMap.get(displayTarget.ayahNum) ?? '' : '';
   const paragraphs = useMemo(() => splitTafsirParagraphs(currentTafsirText), [currentTafsirText]);
 
   const buildShareText = useCallback(
     (includeTafsir: boolean) => {
-      if (!target) return '';
+      if (!displayTarget) return '';
       const lines: string[] = [];
       if (extractedAyah.text) {
-        lines.push(`﴿${extractedAyah.text}﴾ [سورة ${surahName}: ${toArabicDigits(target.ayahNum)}]`);
+        lines.push(`﴿${extractedAyah.text}﴾ [سورة ${surahName}: ${toArabicDigits(displayTarget.ayahNum)}]`);
       } else {
-        lines.push(`[سورة ${surahName}: ${toArabicDigits(target.ayahNum)}]`);
+        lines.push(`[سورة ${surahName}: ${toArabicDigits(displayTarget.ayahNum)}]`);
       }
       if (includeTafsir && currentTafsirText) {
         lines.push('');
@@ -560,7 +554,7 @@ export const TafsirModal: React.FC<TafsirModalProps> = ({
       }
       return lines.join('\n');
     },
-    [target, extractedAyah.text, currentTafsirText, surahName, activeEdition.title]
+    [displayTarget, extractedAyah.text, currentTafsirText, surahName, activeEdition.title]
   );
 
   const handleCopyAyah = useCallback(() => {
@@ -612,9 +606,10 @@ export const TafsirModal: React.FC<TafsirModalProps> = ({
     [target, buildShareText, surahName, scheduleFeedbackReset]
   );
 
-  if (!target || !activeDataKey || typeof document === 'undefined') return null;
+  if (typeof document === 'undefined') return null;
 
-  const contentSwapKey = `${editionId}:${target.surahId}:${target.ayahNum}`;
+  const shownTarget = displayTarget ?? { surahId: 1, ayahNum: 1 };
+  const contentSwapKey = `${editionId}:${shownTarget.surahId}:${shownTarget.ayahNum}`;
   const swapClass =
     stepDirection === 'next'
       ? 'is-step-next'
@@ -624,9 +619,9 @@ export const TafsirModal: React.FC<TafsirModalProps> = ({
 
   return createPortal(
     <div
-      className={`tafsir-modal-backdrop ${
+      className={`tafsir-modal-backdrop ${isModalOpen ? 'is-open' : ''} ${
         bottomDockClearance > 0 ? 'has-bottom-dock-clearance' : ''
-      } ${isClosing ? 'is-closing' : ''} ${isMobileExpanded ? 'is-mobile-expanded' : ''}`}
+      } ${isMobileExpanded ? 'is-mobile-expanded' : ''}`}
       data-mushaf-theme={paperTheme}
       style={
         bottomDockClearance > 0
@@ -634,11 +629,13 @@ export const TafsirModal: React.FC<TafsirModalProps> = ({
           : undefined
       }
       role="dialog"
-      aria-modal="true"
-      aria-label={`تفسير سورة ${surahName} الآية ${toArabicDigits(target.ayahNum)}`}
+      aria-modal={isModalOpen || undefined}
+      aria-hidden={!isModalOpen}
+      inert={!isModalOpen}
+      aria-label={`تفسير سورة ${surahName} الآية ${toArabicDigits(shownTarget.ayahNum)}`}
       dir="rtl"
       onClick={(e) => {
-        if (e.target === e.currentTarget) {
+        if (isModalOpen && e.target === e.currentTarget) {
           requestClose();
         }
       }}
@@ -646,7 +643,7 @@ export const TafsirModal: React.FC<TafsirModalProps> = ({
       <div
         ref={modalCardRef}
         tabIndex={-1}
-        className={`tafsir-sheet-stack ${isClosing ? 'is-closing' : ''} ${
+        className={`tafsir-sheet-stack ${isModalOpen ? 'is-open' : ''} ${
           isMobileExpanded ? 'is-mobile-expanded' : ''
         }`}
         data-mushaf-theme={paperTheme}
@@ -660,7 +657,7 @@ export const TafsirModal: React.FC<TafsirModalProps> = ({
               type="button"
               className="tafsir-mobile-action-item"
               onClick={() => {
-                onPlayAyah(target.surahId, target.ayahNum);
+                onPlayAyah(shownTarget.surahId, shownTarget.ayahNum);
                 requestClose();
               }}
               aria-label="تلاوة الآية"
@@ -728,7 +725,7 @@ export const TafsirModal: React.FC<TafsirModalProps> = ({
               <p ref={ayahTextRef} className="ayah-spot-uthmani">
                 {extractedAyah.text}{' '}
                 <AyahRosette
-                  ayahNum={target.ayahNum}
+                  ayahNum={shownTarget.ayahNum}
                   toArabicDigits={toArabicDigits}
                   isFocused={true}
                 />
@@ -744,7 +741,7 @@ export const TafsirModal: React.FC<TafsirModalProps> = ({
                 type="button"
                 className="ayah-spot-action-btn"
                 onClick={() => {
-                  onPlayAyah(target.surahId, target.ayahNum);
+                  onPlayAyah(shownTarget.surahId, shownTarget.ayahNum);
                   requestClose();
                 }}
                 title="تلاوة هذه الآية"
@@ -822,7 +819,7 @@ export const TafsirModal: React.FC<TafsirModalProps> = ({
               <h2 className="tafsir-modal-heading">
                 سورة {surahName}
                 <span className="tafsir-modal-dot" aria-hidden="true">·</span>
-                <span>الآية {toArabicDigits(target.ayahNum)}</span>
+                <span>الآية {toArabicDigits(shownTarget.ayahNum)}</span>
               </h2>
             </div>
 
@@ -884,8 +881,9 @@ export const TafsirModal: React.FC<TafsirModalProps> = ({
                   aria-selected={isSelected}
                   className={`tafsir-edition-tab ${isSelected ? 'is-selected' : ''}`}
                   onClick={() => handleSelectEdition(ed.id)}
-                  onPointerEnter={() => prefetchSurahTafsir(ed.id, target.surahId)}
-                  onFocus={() => prefetchSurahTafsir(ed.id, target.surahId)}
+                  onPointerEnter={() => prefetchSurahTafsir(ed.id, shownTarget.surahId)}
+                  onTouchStart={() => prefetchSurahTafsir(ed.id, shownTarget.surahId)}
+                  onFocus={() => prefetchSurahTafsir(ed.id, shownTarget.surahId)}
                   title={ed.description}
                 >
                   <span className="tafsir-edition-tab-name">{ed.shortTitle}</span>
@@ -1052,7 +1050,7 @@ export const TafsirModal: React.FC<TafsirModalProps> = ({
               </button>
 
               <span className="tafsir-footer-counter">
-                {toArabicDigits(target.ayahNum)} / {toArabicDigits(totalAyat)}
+                {toArabicDigits(shownTarget.ayahNum)} / {toArabicDigits(totalAyat)}
               </span>
 
               <button

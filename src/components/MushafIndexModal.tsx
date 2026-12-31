@@ -44,6 +44,10 @@ const MushafIndexModalInner: React.FC<MushafIndexModalProps> = ({
   const [surahQuery, setSurahQuery] = useState('');
   const [selectedJuzFilter, setSelectedJuzFilter] = useState<number>(0);
   const bodyRef = useRef<HTMLDivElement | null>(null);
+  const backdropRef = useRef<HTMLDivElement | null>(null);
+  const cardRef = useRef<HTMLDivElement | null>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     if (!isOpen) return;
@@ -57,6 +61,146 @@ const MushafIndexModalInner: React.FC<MushafIndexModalProps> = ({
     window.addEventListener('keydown', handleKey, true);
     return () => window.removeEventListener('keydown', handleKey, true);
   }, [isOpen, onClose]);
+
+  // Native mobile pull-down-to-close & background scroll-lock (<= 640px)
+  useEffect(() => {
+    if (!isOpen) return;
+    const backdropEl = backdropRef.current;
+    const cardEl = cardRef.current;
+    if (!backdropEl || !cardEl) return;
+
+    let active = false;
+    let dragging = false;
+    let fromChrome = false;
+    let startedAtTop = false;
+    let startX = 0;
+    let startY = 0;
+    let startTime = 0;
+    let lastDy = 0;
+
+    const resetVisuals = () => {
+      cardEl.classList.remove('is-sheet-dragging');
+      backdropEl.classList.remove('is-sheet-dragging');
+      cardEl.style.transform = '';
+      backdropEl.style.opacity = '';
+    };
+
+    const isMobileSheet = () => window.innerWidth <= 640;
+
+    const onBackdropTouchMove = (e: TouchEvent) => {
+      if (!isMobileSheet()) return;
+      if (e.target === backdropEl && e.cancelable) {
+        e.preventDefault();
+      }
+    };
+
+    const onTouchStart = (e: TouchEvent) => {
+      if (!isMobileSheet() || e.touches.length !== 1) return;
+      const target = e.target as HTMLElement | null;
+      if (!target) return;
+      // Ignore interactive controls inside chrome (close button, inputs, selects)
+      if (target.closest('button.mushaf-modal-close-btn, input, select, textarea')) {
+        active = false;
+        return;
+      }
+      const inChrome = Boolean(
+        target.closest('.mushaf-index-sheet-handle, .mushaf-index-header, .mushaf-index-tabs-wrap')
+      );
+      const bodyEl = bodyRef.current;
+      const inBody = Boolean(bodyEl && bodyEl.contains(target));
+      if (!inChrome && !inBody) {
+        active = false;
+        return;
+      }
+      active = true;
+      dragging = false;
+      fromChrome = inChrome;
+      startedAtTop = inBody && bodyEl ? bodyEl.scrollTop <= 1 : false;
+      startX = e.touches[0].clientX;
+      startY = e.touches[0].clientY;
+      startTime = performance.now();
+      lastDy = 0;
+    };
+
+    const onTouchMove = (e: TouchEvent) => {
+      if (!active || !isMobileSheet() || e.touches.length !== 1) return;
+      const dx = e.touches[0].clientX - startX;
+      const dy = e.touches[0].clientY - startY;
+
+      if (!dragging) {
+        // Vertical chrome drag or pulling down while already at top of list
+        const canDragDown = fromChrome || startedAtTop;
+        if (!canDragDown) {
+          // If scrolling upward hits top mid-gesture, don't abruptly yank sheet
+          active = false;
+          return;
+        }
+        // Let horizontal gestures pass through if clearly horizontal
+        if (Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy)) {
+          active = false;
+          return;
+        }
+        // Dragging UP inside the list scrolls normally (never drag sheet upward)
+        if (dy < -6) {
+          if (!fromChrome) {
+            active = false;
+            return;
+          }
+          if (e.cancelable) e.preventDefault();
+          return;
+        }
+        if (dy > 8 && Math.abs(dy) >= Math.abs(dx)) {
+          dragging = true;
+          cardEl.classList.add('is-sheet-dragging');
+          backdropEl.classList.add('is-sheet-dragging');
+        } else {
+          if (fromChrome && e.cancelable) e.preventDefault();
+          return;
+        }
+      }
+
+      if (e.cancelable) e.preventDefault();
+      const clampedDy = Math.max(0, dy);
+      lastDy = clampedDy;
+      const sheetHeight = Math.max(240, cardEl.offsetHeight || window.innerHeight * 0.76);
+      const fade = Math.max(0.18, 1 - clampedDy / sheetHeight);
+      cardEl.style.transform = `translate3d(0, ${clampedDy}px, 0)`;
+      backdropEl.style.opacity = String(fade);
+    };
+
+    const onTouchEnd = () => {
+      if (!active) return;
+      const wasDragging = dragging;
+      const dy = lastDy;
+      const elapsed = Math.max(16, performance.now() - startTime);
+      const velocity = dy / elapsed;
+      active = false;
+      dragging = false;
+      lastDy = 0;
+
+      if (!wasDragging) return;
+      const shouldClose = dy > 90 || (dy > 45 && velocity > 0.45);
+      resetVisuals();
+      if (shouldClose) {
+        onCloseRef.current();
+      }
+    };
+
+    backdropEl.addEventListener('touchmove', onBackdropTouchMove, { passive: false });
+    cardEl.addEventListener('touchstart', onTouchStart, { passive: true });
+    cardEl.addEventListener('touchmove', onTouchMove, { passive: false });
+    cardEl.addEventListener('touchend', onTouchEnd, { passive: true });
+    cardEl.addEventListener('touchcancel', onTouchEnd, { passive: true });
+
+    return () => {
+      resetVisuals();
+      backdropEl.removeEventListener('touchmove', onBackdropTouchMove);
+      cardEl.removeEventListener('touchstart', onTouchStart);
+      cardEl.removeEventListener('touchmove', onTouchMove);
+      cardEl.removeEventListener('touchend', onTouchEnd);
+      cardEl.removeEventListener('touchcancel', onTouchEnd);
+    };
+  }, [isOpen]);
 
   // Center the active row via pure offsetTop math (zero scrollIntoView / getBoundingClientRect)
   useLayoutEffect(() => {
@@ -107,6 +251,7 @@ const MushafIndexModalInner: React.FC<MushafIndexModalProps> = ({
 
   return createPortal(
     <div
+      ref={backdropRef}
       className={`mushaf-modal-backdrop is-index-backdrop ${isOpen ? 'is-open' : ''}`}
       dir="rtl"
       data-annotation-ui="true"
@@ -118,6 +263,7 @@ const MushafIndexModalInner: React.FC<MushafIndexModalProps> = ({
       }}
     >
       <div
+        ref={cardRef}
         className={`mushaf-index-card ${isOpen ? 'is-open' : ''}`}
         data-mushaf-theme={paperTheme}
         role="dialog"

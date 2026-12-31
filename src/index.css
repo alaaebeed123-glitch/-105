@@ -15620,13 +15620,18 @@ html.is-vv-zooming .apple-annotation-portal .apple-nib-svg,
   background: rgba(15, 23, 42, 0.34);
   backdrop-filter: blur(4px);
   -webkit-backdrop-filter: blur(4px);
+  visibility: hidden;
+  pointer-events: none;
+  opacity: 0;
   will-change: opacity;
-  animation: tafsirBackdropIn 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+  transition: opacity 0.18s ease-out, visibility 0s linear 0.18s;
 }
 
-.tafsir-modal-backdrop.is-closing {
-  pointer-events: none;
-  animation: tafsirBackdropOut 0.18s ease-in forwards;
+.tafsir-modal-backdrop.is-open {
+  visibility: visible;
+  pointer-events: auto;
+  opacity: 1;
+  transition: opacity 0.2s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0s;
 }
 
 .tafsir-modal-backdrop.has-bottom-dock-clearance {
@@ -15739,11 +15744,13 @@ html.is-vv-zooming .apple-annotation-portal .apple-nib-svg,
   flex-direction: column;
   gap: 10px;
   font-family: var(--font-body);
+  transform: translate3d(0, 14px, 0) scale(0.985);
+  transition: transform 0.18s ease-in;
 }
 
-.tafsir-sheet-stack.is-closing .ayah-spot-card,
-.tafsir-sheet-stack.is-closing .tafsir-modal-card {
-  animation: tafsirCardOut 0.17s ease-in forwards;
+.tafsir-sheet-stack.is-open {
+  transform: translate3d(0, 0, 0) scale(1);
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .tafsir-modal-backdrop.has-bottom-dock-clearance .tafsir-sheet-stack {
@@ -15768,7 +15775,6 @@ html.is-vv-zooming .apple-annotation-portal .apple-nib-svg,
     0 4px 12px -2px rgba(11, 26, 58, 0.07);
   overflow: hidden;
   will-change: transform, opacity;
-  animation: tafsirCardIn 0.18s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .ayah-spot-text-wrap {
@@ -16035,7 +16041,6 @@ html.is-vv-zooming .apple-annotation-portal .apple-nib-svg,
     0 4px 12px -2px rgba(11, 26, 58, 0.06);
   overflow: hidden;
   will-change: transform, opacity;
-  animation: tafsirCardIn 0.2s 0.03s cubic-bezier(0.22, 1, 0.36, 1) both;
   font-family: var(--font-body);
 }
 
@@ -16805,6 +16810,8 @@ html.is-vv-zooming .apple-annotation-portal .apple-nib-svg,
     background: rgba(4, 10, 24, 0.22);
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
+    overscroll-behavior: none;
+    touch-action: none;
   }
 
   .tafsir-modal-backdrop.has-bottom-dock-clearance {
@@ -16821,15 +16828,14 @@ html.is-vv-zooming .apple-annotation-portal .apple-nib-svg,
     backface-visibility: hidden;
     -webkit-backface-visibility: hidden;
     will-change: transform;
-    animation: tafsirSheetSlideUp 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+    overscroll-behavior: none;
+    transform: translate3d(0, 100%, 0);
+    transition: transform 0.18s cubic-bezier(0.4, 0, 1, 1);
   }
 
-  .tafsir-sheet-stack.is-closing {
-    animation: tafsirSheetSlideDown 0.16s ease-in forwards;
-  }
-
-  .tafsir-sheet-stack.is-closing .tafsir-modal-card {
-    animation: none;
+  .tafsir-sheet-stack.is-open {
+    transform: translate3d(0, 0, 0);
+    transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   /* Hide desktop-only cards/controls on mobile so the actual Quran line shines above */
@@ -17033,6 +17039,12 @@ html.is-vv-zooming .apple-annotation-portal .apple-nib-svg,
   .tafsir-modal-scroll,
   .tafsir-content-card {
     background: transparent;
+  }
+
+  .tafsir-modal-scroll {
+    overscroll-behavior-y: none;
+    touch-action: pan-y;
+    -webkit-overflow-scrolling: touch;
   }
 
   .tafsir-content-card {
@@ -36246,7 +36258,7 @@ body:has(.app-view-host.is-active .games-program-shell) #main-footer {
   display: none !important;
 }
 
-@media (max-width: 640px) {
+@media (max-width: 640px), (orientation: landscape) and (max-height: 540px) and (max-width: 1024px) {
   html:has(.app-view-host.is-active #mushaf-standalone-shell),
   body:has(.app-view-host.is-active #mushaf-standalone-shell) {
     padding: 0 !important;
@@ -37145,13 +37157,18 @@ body:has(.app-view-host.is-active .games-program-shell) #main-footer {
     background: rgba(8, 18, 42, 0.44);
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
-    overscroll-behavior: contain;
+    overscroll-behavior: none;
+    touch-action: none;
     will-change: opacity;
     transition: opacity 0.2s ease-out, visibility 0s linear 0.2s;
   }
 
   .mushaf-modal-backdrop.is-index-backdrop.is-open {
     transition: opacity 0.22s ease-out, visibility 0s linear 0s;
+  }
+
+  .mushaf-modal-backdrop.is-index-backdrop.is-sheet-dragging {
+    transition: none !important;
   }
 
   .mushaf-index-card {
@@ -37167,6 +37184,7 @@ body:has(.app-view-host.is-active .games-program-shell) #main-footer {
     backface-visibility: hidden;
     -webkit-backface-visibility: hidden;
     will-change: transform;
+    overscroll-behavior: none;
     transform: translate3d(0, 100%, 0);
     transition: transform 0.2s cubic-bezier(0.4, 0, 1, 1);
   }
@@ -37174,6 +37192,10 @@ body:has(.app-view-host.is-active .games-program-shell) #main-footer {
   .mushaf-index-card.is-open {
     transform: translate3d(0, 0, 0);
     transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .mushaf-index-card.is-sheet-dragging {
+    transition: none !important;
   }
 
   .mushaf-index-card[data-mushaf-theme="cream"] {
@@ -37188,8 +37210,10 @@ body:has(.app-view-host.is-active .games-program-shell) #main-footer {
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: 7px 0 2px;
+    padding: 9px 0 4px;
     flex-shrink: 0;
+    touch-action: none;
+    cursor: grab;
   }
 
   .mushaf-index-sheet-handle-bar {
@@ -37211,6 +37235,7 @@ body:has(.app-view-host.is-active .games-program-shell) #main-footer {
     padding: 2px 14px 8px;
     border-bottom: none;
     background: transparent;
+    touch-action: none;
   }
 
   .mushaf-index-card[data-mushaf-theme="sepia"] .mushaf-index-header,
@@ -37330,7 +37355,8 @@ body:has(.app-view-host.is-active .games-program-shell) #main-footer {
     position: relative;
     padding: 0 0 max(16px, env(safe-area-inset-bottom, 0px));
     -webkit-overflow-scrolling: touch;
-    overscroll-behavior: contain;
+    overscroll-behavior-y: none;
+    touch-action: pan-y;
     overflow-anchor: none;
   }
 
@@ -37625,7 +37651,7 @@ body:has(.app-view-host.is-active .games-program-shell) #main-footer {
   display: none !important;
 }
 
-@media (max-width: 640px) {
+@media (max-width: 640px), (orientation: landscape) and (max-height: 540px) and (max-width: 1024px) {
   /* Compact mobile Search modal (top-aligned so keyboard never hides results, no GPU blur) */
   .mushaf-modal-backdrop.is-search-backdrop {
     align-items: flex-start;
@@ -39048,5 +39074,97 @@ body:has(.app-view-host.is-active .games-program-shell) #main-footer {
     border-radius: 20px 20px 0 0;
   }
 }
+
+/* Phone Landscape Standalone Mushaf Only: ultra-slim sticky 1-line reader bar + HUGE full-width scrollable lines */
+@media (orientation: landscape) and (max-height: 540px) and (max-width: 1024px) {
+  #mushaf-standalone-shell > #sub-surah[data-variant="standalone"] .mushaf-mobile-reader-bar {
+    position: sticky !important;
+    top: 0 !important;
+    z-index: 20 !important;
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    min-height: 34px;
+    padding: max(2px, env(safe-area-inset-top, 0px)) 2px 3px !important;
+    margin-bottom: 0 !important;
+    background: #FCF8EE !important;
+  }
+
+  #mushaf-standalone-shell > #sub-surah[data-variant="standalone"] .mushaf-page-sheet[data-mushaf-theme="white"] .mushaf-mobile-reader-bar {
+    background: #FFFFFF !important;
+  }
+
+  #mushaf-standalone-shell > #sub-surah[data-variant="standalone"] .mushaf-page-sheet[data-mushaf-theme="sepia"] .mushaf-mobile-reader-bar {
+    background: #F5E9D2 !important;
+  }
+
+  #mushaf-standalone-shell > #sub-surah[data-variant="standalone"] .mushaf-page-sheet[data-mushaf-theme="night"] .mushaf-mobile-reader-bar {
+    background: #111827 !important;
+  }
+
+  #mushaf-standalone-shell > #sub-surah[data-variant="standalone"] .mushaf-mobile-bar-surah {
+    flex-direction: row !important;
+    align-items: center !important;
+    gap: 8px !important;
+    min-height: 30px !important;
+    padding: 0 2px !important;
+  }
+
+  #mushaf-standalone-shell > #sub-surah[data-variant="standalone"] .mushaf-mobile-bar-juz-sub {
+    font-size: 11px !important;
+    opacity: 0.72;
+  }
+
+  #mushaf-standalone-shell > #sub-surah[data-variant="standalone"] .mushaf-mobile-brand-trigger {
+    min-height: 30px !important;
+    padding: 0 6px !important;
+  }
+
+  .mushaf-mobile-brand-logo.haqq-brand-container.is-original-preset.size-sm .haqq-tilawat-lockup {
+    font-size: 13.5px !important;
+    padding: 0.1em 0 0 !important;
+  }
+
+  #mushaf-standalone-shell > #sub-surah[data-variant="standalone"] .mushaf-mobile-bar-icon,
+  #mushaf-standalone-shell > #sub-surah[data-variant="standalone"] .mushaf-mobile-bar-bookmark {
+    width: 30px !important;
+    height: 30px !important;
+  }
+
+  #mushaf-standalone-shell > #sub-surah[data-variant="standalone"] .mushaf-page-border-inner {
+    padding: 0 max(16px, env(safe-area-inset-right, 0px)) max(14px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)) !important;
+    height: auto !important;
+    min-height: 100dvh !important;
+    justify-content: flex-start !important;
+  }
+
+  #mushaf-standalone-shell > #sub-surah[data-variant="standalone"] .mushaf-page-sheet {
+    max-width: 100% !important;
+    height: auto !important;
+    min-height: 100dvh !important;
+  }
+
+  #mushaf-standalone-shell > #sub-surah[data-variant="standalone"] .mushaf-page-body,
+  #mushaf-standalone-shell > #sub-surah[data-variant="standalone"] .mushaf-book-spread.is-single-page .mushaf-page-body,
+  #mushaf-standalone-shell > #sub-surah[data-variant="standalone"] .mushaf-page-body.is-opening-spread,
+  #mushaf-standalone-shell > #sub-surah[data-variant="standalone"] .mushaf-book-spread.is-single-page .mushaf-page-body.is-opening-spread {
+    flex: 0 0 auto !important;
+    width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    aspect-ratio: auto !important;
+    grid-template-rows: none !important;
+    grid-auto-rows: minmax(76px, auto) !important;
+    row-gap: 10px !important;
+    padding: 8px 4px 20px !important;
+    margin-block: 0 !important;
+  }
+
+  #mushaf-standalone-shell > #sub-surah[data-variant="standalone"] .mushaf-line-row {
+    line-height: 1.55 !important;
+  }
+}
+
 
 
