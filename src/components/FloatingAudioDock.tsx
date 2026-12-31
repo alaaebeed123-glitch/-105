@@ -485,6 +485,7 @@ export const FloatingAudioDock: React.FC<FloatingAudioDockProps> = ({
   // Sync visualViewport on resize / zoom / pan
   const lastVvRef = useRef<{ vw: number; vh: number; scale: number; ox: number; oy: number; zoomed: boolean } | null>(null);
   const vvStateTimerRef = useRef<number | null>(null);
+  const vvZoomingTimerRef = useRef<number | null>(null);
 
   const syncVisualViewport = useCallback((immediateState = false) => {
     const m = getLayoutViewport();
@@ -512,11 +513,24 @@ export const FloatingAudioDock: React.FC<FloatingAudioDockProps> = ({
           portal.style.transformOrigin = '0 0';
         }
         portal.style.transform = `translate3d(${m.offsetLeft}px, ${m.offsetTop}px, 0) scale(${invScale})`;
+        if (prev && transformChanged) {
+          portal.classList.add('is-vv-zooming');
+          if (vvZoomingTimerRef.current !== null) window.clearTimeout(vvZoomingTimerRef.current);
+          vvZoomingTimerRef.current = window.setTimeout(() => {
+            vvZoomingTimerRef.current = null;
+            portalRef.current?.classList.remove('is-vv-zooming');
+          }, 180);
+        }
       } else if (prev?.zoomed) {
         portal.style.width = '';
         portal.style.height = '';
         portal.style.transformOrigin = '';
         portal.style.transform = '';
+        if (vvZoomingTimerRef.current !== null) {
+          window.clearTimeout(vvZoomingTimerRef.current);
+          vvZoomingTimerRef.current = null;
+        }
+        portal.classList.remove('is-vv-zooming');
       }
       lastVvRef.current = {
         vw: m.vw,
@@ -573,6 +587,11 @@ export const FloatingAudioDock: React.FC<FloatingAudioDockProps> = ({
         window.clearTimeout(vvStateTimerRef.current);
         vvStateTimerRef.current = null;
       }
+      if (vvZoomingTimerRef.current !== null) {
+        window.clearTimeout(vvZoomingTimerRef.current);
+        vvZoomingTimerRef.current = null;
+      }
+      portalRef.current?.classList.remove('is-vv-zooming');
       window.removeEventListener('resize', onWinResize);
       vv?.removeEventListener('resize', scheduleVvSync);
       vv?.removeEventListener('scroll', scheduleVvSync);

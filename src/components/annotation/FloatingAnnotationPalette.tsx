@@ -3838,6 +3838,7 @@ export const FloatingAnnotationPalette: React.FC = () => {
   // Pin the floating portal cleanly to the visual viewport during pinch-zoom, panning, and window resize
   const lastAppliedVvRef = useRef<{ vw: number; vh: number; scale: number; ox: number; oy: number; zoomed: boolean } | null>(null);
   const vvStateTimerRef = useRef<number | null>(null);
+  const vvZoomingTimerRef = useRef<number | null>(null);
 
   const syncPortalVisualViewport = useCallback((immediateState = false) => {
     const metrics = getVisualViewportMetrics();
@@ -3865,11 +3866,24 @@ export const FloatingAnnotationPalette: React.FC = () => {
           portalEl.style.transformOrigin = '0 0';
         }
         portalEl.style.transform = `translate3d(${metrics.offsetLeft}px, ${metrics.offsetTop}px, 0) scale(${invScale})`;
+        if (prevApplied && transformChanged) {
+          portalEl.classList.add('is-vv-zooming');
+          if (vvZoomingTimerRef.current !== null) window.clearTimeout(vvZoomingTimerRef.current);
+          vvZoomingTimerRef.current = window.setTimeout(() => {
+            vvZoomingTimerRef.current = null;
+            portalRef.current?.classList.remove('is-vv-zooming');
+          }, 180);
+        }
       } else if (prevApplied?.zoomed) {
         portalEl.style.width = '';
         portalEl.style.height = '';
         portalEl.style.transformOrigin = '';
         portalEl.style.transform = '';
+        if (vvZoomingTimerRef.current !== null) {
+          window.clearTimeout(vvZoomingTimerRef.current);
+          vvZoomingTimerRef.current = null;
+        }
+        portalEl.classList.remove('is-vv-zooming');
       }
       lastAppliedVvRef.current = {
         vw: metrics.vw,
@@ -3916,6 +3930,8 @@ export const FloatingAnnotationPalette: React.FC = () => {
 
   useEffect(() => {
     let vvRaf = 0;
+    let lastWinW = window.innerWidth;
+    let lastWinH = window.innerHeight;
     const scheduleViewportSync = () => {
       if (vvRaf) return;
       vvRaf = requestAnimationFrame(() => {
@@ -3924,8 +3940,19 @@ export const FloatingAnnotationPalette: React.FC = () => {
       });
     };
     const onWinResize = () => {
+      const nextW = window.innerWidth;
+      const nextH = window.innerHeight;
+      const widthChangedMajor = Math.abs(nextW - lastWinW) > 40;
+      const heightChangedMajor = Math.abs(nextH - lastWinH) > 120;
+      if (Math.abs(nextW - lastWinW) <= 4 && Math.abs(nextH - lastWinH) <= 4) {
+        return;
+      }
+      lastWinW = nextW;
+      lastWinH = nextH;
       syncPortalVisualViewport(true);
-      setDockPlacement({ mode: 'bottom' });
+      if (widthChangedMajor || heightChangedMajor) {
+        setDockPlacement({ mode: 'bottom' });
+      }
     };
     window.addEventListener('resize', onWinResize, { passive: true });
     const vv = window.visualViewport;
@@ -3937,6 +3964,11 @@ export const FloatingAnnotationPalette: React.FC = () => {
         window.clearTimeout(vvStateTimerRef.current);
         vvStateTimerRef.current = null;
       }
+      if (vvZoomingTimerRef.current !== null) {
+        window.clearTimeout(vvZoomingTimerRef.current);
+        vvZoomingTimerRef.current = null;
+      }
+      portalRef.current?.classList.remove('is-vv-zooming');
       window.removeEventListener('resize', onWinResize);
       vv?.removeEventListener('resize', scheduleViewportSync);
       vv?.removeEventListener('scroll', scheduleViewportSync);
