@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   BookOpen,
@@ -19,6 +19,7 @@ import {
   MISTAKE_CATEGORY_LABELS,
   type ReportMistakeCategory,
 } from './reports/reportStore';
+import { useMobileSheetDrag } from '../hooks/useMobileSheetDrag';
 
 export const MAX_REPORT_VISUAL_PAGES = 6;
 
@@ -155,6 +156,21 @@ export const ReportRangeModal: React.FC<ReportRangeModalProps> = ({
   const [category, setCategory] = useState<ReportMistakeCategory>('recitation');
   const [note, setNote] = useState<string>('');
   const [sentResult, setSentResult] = useState<'added' | 'updated' | null>(null);
+  const backdropRef = useRef<HTMLDivElement>(null);
+  const scrimRef = useRef<HTMLDivElement>(null);
+  const sheetRef = useRef<HTMLFormElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+
+  useMobileSheetDrag({
+    isOpen: Boolean(target),
+    onClose,
+    cardRef: sheetRef,
+    backdropRef,
+    scrimRef,
+    scrollRef: bodyRef,
+    chromeSelector: '.audio-modal-sheet-handle, .audio-modal-header',
+    ignoreSelector: 'button.audio-modal-close-btn, input, select, textarea',
+  });
 
   useEffect(() => {
     if (!target) return;
@@ -275,17 +291,25 @@ export const ReportRangeModal: React.FC<ReportRangeModalProps> = ({
 
   return createPortal(
     <div
+      ref={backdropRef}
       className="audio-modal-backdrop report-range-modal-backdrop"
       data-mushaf-theme={paperTheme}
       role="presentation"
       onClick={(e) => {
-        if (e.target === e.currentTarget && !isCapturing) {
+        if ((e.target === e.currentTarget || e.target === scrimRef.current) && !isCapturing) {
           onClose();
         }
       }}
       data-annotation-ui="true"
     >
+      <div
+        ref={scrimRef}
+        className="audio-modal-scrim"
+        data-mushaf-theme={paperTheme}
+        aria-hidden="true"
+      />
       <form
+        ref={sheetRef}
         className="audio-modal-sheet report-range-modal-sheet"
         data-mushaf-theme={paperTheme}
         role="dialog"
@@ -294,6 +318,10 @@ export const ReportRangeModal: React.FC<ReportRangeModalProps> = ({
         dir="rtl"
         onSubmit={handleFormSubmit}
       >
+        <div className="audio-modal-sheet-handle" aria-hidden="true">
+          <span className="audio-modal-sheet-handle-bar" />
+        </div>
+
         {/* Header */}
         <header className="audio-modal-header">
           <div className="audio-modal-header-right">
@@ -315,7 +343,7 @@ export const ReportRangeModal: React.FC<ReportRangeModalProps> = ({
           </button>
         </header>
 
-        <div className="audio-modal-body">
+        <div ref={bodyRef} className="audio-modal-body">
           {/* 1. نطاق الإرسال (من آية إلى آية / السورة كاملة) */}
           <section className="audio-section" aria-labelledby="report-range-sec-scope">
             <div className="audio-section-head">

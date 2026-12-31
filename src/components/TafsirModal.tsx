@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { AyahRosette } from './MushafLineRow';
+import { useMobileSheetDrag } from '../hooks/useMobileSheetDrag';
 import { toArabicDigits, type MushafDataset, type MushafSurahMeta } from '../utils/mushafData';
 import {
   extractAyahTextFromDataset,
@@ -205,6 +206,8 @@ export const TafsirModal: React.FC<TafsirModalProps> = ({
   const dragCleanupRef = useRef<(() => void) | null>(null);
   const feedbackTimersRef = useRef<number[]>([]);
   const modalCardRef = useRef<HTMLDivElement>(null);
+  const backdropRef = useRef<HTMLDivElement>(null);
+  const scrimRef = useRef<HTMLDivElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const bottomDockState = useBottomDockCoordinatorState();
 
@@ -242,6 +245,18 @@ export const TafsirModal: React.FC<TafsirModalProps> = ({
     setShowMobileFontPopover(false);
     onClose();
   }, [onClose]);
+
+  useMobileSheetDrag({
+    isOpen: isModalOpen,
+    onClose: requestClose,
+    cardRef: modalCardRef,
+    backdropRef,
+    scrimRef,
+    scrollRef: bodyScrollRef,
+    chromeSelector:
+      '.tafsir-mobile-grabber, .tafsir-modal-header, .tafsir-editions-bar, .tafsir-mobile-action-strip',
+    ignoreSelector: 'button.tafsir-close-btn, input, select, textarea',
+  });
 
   const surahMeta = displayTarget ? surahMetaMap.get(displayTarget.surahId) : undefined;
   const totalAyat = surahMeta?.totalAyat ?? 1;
@@ -630,6 +645,7 @@ export const TafsirModal: React.FC<TafsirModalProps> = ({
 
   return createPortal(
     <div
+      ref={backdropRef}
       className={`tafsir-modal-backdrop ${isModalOpen ? 'is-open' : ''} ${
         bottomDockClearance > 0 ? 'has-bottom-dock-clearance' : ''
       } ${isMobileExpanded ? 'is-mobile-expanded' : ''}`}
@@ -646,11 +662,17 @@ export const TafsirModal: React.FC<TafsirModalProps> = ({
       aria-label={`تفسير سورة ${surahName} الآية ${toArabicDigits(shownTarget.ayahNum)}`}
       dir="rtl"
       onClick={(e) => {
-        if (isModalOpen && e.target === e.currentTarget) {
+        if (isModalOpen && (e.target === e.currentTarget || e.target === scrimRef.current)) {
           requestClose();
         }
       }}
     >
+      <div
+        ref={scrimRef}
+        className={`tafsir-modal-scrim ${isModalOpen ? 'is-open' : ''}`}
+        data-mushaf-theme={paperTheme}
+        aria-hidden="true"
+      />
       <div
         ref={modalCardRef}
         tabIndex={-1}

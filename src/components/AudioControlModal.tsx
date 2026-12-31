@@ -18,6 +18,7 @@ import {
   type MushafDataset,
   type MushafSurahMeta,
 } from '../utils/mushafData';
+import { useMobileSheetDrag } from '../hooks/useMobileSheetDrag';
 import {
   AUDIO_PAUSE_GAP_OPTIONS,
   QURAN_RECITERS,
@@ -486,6 +487,9 @@ export const AudioControlModal: React.FC<AudioControlModalProps> = ({
   paperTheme = 'cream',
 }) => {
   const modalCardRef = useRef<HTMLFormElement>(null);
+  const backdropRef = useRef<HTMLDivElement>(null);
+  const scrimRef = useRef<HTMLDivElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
 
   const [selectionMode, setSelectionMode] = useState<AudioSelectionMode>('single');
@@ -736,6 +740,17 @@ export const AudioControlModal: React.FC<AudioControlModalProps> = ({
     return `${toArabicDigits(resolvedSelection.count)} آية`;
   }, [resolvedSelection]);
 
+  useMobileSheetDrag({
+    isOpen: Boolean(target),
+    onClose,
+    cardRef: modalCardRef,
+    backdropRef,
+    scrimRef,
+    scrollRef: bodyRef,
+    chromeSelector: '.audio-modal-sheet-handle, .audio-modal-header',
+    ignoreSelector: 'button.audio-modal-close-btn, input, select, textarea',
+  });
+
   if (!target || typeof document === 'undefined') return null;
 
   const isSameActiveTarget =
@@ -814,6 +829,7 @@ export const AudioControlModal: React.FC<AudioControlModalProps> = ({
 
   return createPortal(
     <div
+      ref={backdropRef}
       className="audio-modal-backdrop"
       data-mushaf-theme={paperTheme}
       role="dialog"
@@ -821,7 +837,7 @@ export const AudioControlModal: React.FC<AudioControlModalProps> = ({
       aria-label="التحكم في التلاوة والمقطع"
       dir="rtl"
       onClick={(e) => {
-        if (e.target === e.currentTarget) {
+        if (e.target === e.currentTarget || e.target === scrimRef.current) {
           if (activeAyahPicker !== null) {
             setActiveAyahPicker(null);
             return;
@@ -830,6 +846,12 @@ export const AudioControlModal: React.FC<AudioControlModalProps> = ({
         }
       }}
     >
+      <div
+        ref={scrimRef}
+        className="audio-modal-scrim"
+        data-mushaf-theme={paperTheme}
+        aria-hidden="true"
+      />
       <form
         ref={modalCardRef}
         tabIndex={-1}
@@ -838,6 +860,10 @@ export const AudioControlModal: React.FC<AudioControlModalProps> = ({
         data-annotation-ui="true"
         onSubmit={handleSubmit}
       >
+        <div className="audio-modal-sheet-handle" aria-hidden="true">
+          <span className="audio-modal-sheet-handle-bar" />
+        </div>
+
         {/* Header: Title + Close */}
         <header className="audio-modal-header">
           <div className="audio-modal-header-right">
@@ -858,7 +884,7 @@ export const AudioControlModal: React.FC<AudioControlModalProps> = ({
           </button>
         </header>
 
-        <div className="audio-modal-body">
+        <div ref={bodyRef} className="audio-modal-body">
           {/* 1. القارئ */}
           <section className="audio-section" aria-labelledby="audio-sec-reciter">
             <div className="audio-section-head">

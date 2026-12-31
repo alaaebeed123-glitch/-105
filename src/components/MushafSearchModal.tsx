@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { Search, X } from 'lucide-react';
 import { toArabicDigits, type MushafDataset, type MushafSurahMeta } from '../utils/mushafData';
 import { searchQuranIndex, type QuranSearchResult } from '../utils/quranIndexData';
+import { useMobileSheetDrag } from '../hooks/useMobileSheetDrag';
 
 type SearchPaperTheme = 'cream' | 'white' | 'sepia' | 'night';
 
@@ -26,6 +27,21 @@ const MushafSearchModalInner: React.FC<MushafSearchModalProps> = ({
   const [query, setQuery] = useState('');
   const [activeIdx, setActiveIdx] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const backdropRef = useRef<HTMLDivElement>(null);
+  const scrimRef = useRef<HTMLDivElement>(null);
+  const cardRef = useRef<HTMLDivElement>(null);
+  const resultsRef = useRef<HTMLDivElement>(null);
+
+  useMobileSheetDrag({
+    isOpen,
+    onClose,
+    cardRef,
+    backdropRef,
+    scrimRef,
+    scrollRef: resultsRef,
+    chromeSelector: '.mushaf-search-header',
+    ignoreSelector: 'button.mushaf-modal-close-btn, input, select, textarea',
+  });
 
   useEffect(() => {
     if (!isOpen) return;
@@ -84,6 +100,7 @@ const MushafSearchModalInner: React.FC<MushafSearchModalProps> = ({
 
   return createPortal(
     <div
+      ref={backdropRef}
       className={`mushaf-modal-backdrop is-search-backdrop ${isOpen ? 'is-open' : ''}`}
       dir="rtl"
       data-annotation-ui="true"
@@ -91,10 +108,17 @@ const MushafSearchModalInner: React.FC<MushafSearchModalProps> = ({
       aria-hidden={!isOpen}
       inert={!isOpen}
       onClick={(e) => {
-        if (isOpen && e.target === e.currentTarget) onClose();
+        if (isOpen && (e.target === e.currentTarget || e.target === scrimRef.current)) onClose();
       }}
     >
       <div
+        ref={scrimRef}
+        className={`mushaf-search-scrim ${isOpen ? 'is-open' : ''}`}
+        data-mushaf-theme={paperTheme}
+        aria-hidden="true"
+      />
+      <div
+        ref={cardRef}
         className={`mushaf-search-card ${isOpen ? 'is-open' : ''}`}
         data-mushaf-theme={paperTheme}
         role="dialog"
@@ -150,7 +174,7 @@ const MushafSearchModalInner: React.FC<MushafSearchModalProps> = ({
               <p className="mushaf-search-hint-title">لا توجد نتائج مطابقة</p>
             </div>
           ) : (
-            <div className="mushaf-search-results" role="listbox" aria-label="نتائج البحث">
+            <div ref={resultsRef} className="mushaf-search-results" role="listbox" aria-label="نتائج البحث">
               <div className="mushaf-search-count-bar">
                 <span>{toArabicDigits(results.length)} نتيجة</span>
               </div>

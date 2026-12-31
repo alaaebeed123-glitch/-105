@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { Search, X } from 'lucide-react';
 import { toArabicDigits, type MushafDataset, type MushafSurahMeta } from '../utils/mushafData';
 import { getOrBuildQuranStructureIndex, normalizeSurahNameForMatch } from '../utils/quranIndexData';
+import { useMobileSheetDrag } from '../hooks/useMobileSheetDrag';
 
 type IndexTab = 'surahs' | 'juz' | 'hizb' | 'sajdah';
 type IndexPaperTheme = 'cream' | 'white' | 'sepia' | 'night';
@@ -63,149 +64,16 @@ const MushafIndexModalInner: React.FC<MushafIndexModalProps> = ({
     return () => window.removeEventListener('keydown', handleKey, true);
   }, [isOpen, onClose]);
 
-  // Native mobile pull-down-to-close & background scroll-lock (<= 640px)
-  useEffect(() => {
-    if (!isOpen) return;
-    const backdropEl = backdropRef.current;
-    const scrimEl = scrimRef.current;
-    const cardEl = cardRef.current;
-    if (!backdropEl || !scrimEl || !cardEl) return;
-
-    let active = false;
-    let dragging = false;
-    let fromChrome = false;
-    let startedAtTop = false;
-    let startX = 0;
-    let startY = 0;
-    let startTime = 0;
-    let lastDy = 0;
-
-    const resetVisuals = () => {
-      cardEl.classList.remove('is-sheet-dragging');
-      scrimEl.classList.remove('is-sheet-dragging');
-      cardEl.style.transform = '';
-      scrimEl.style.opacity = '';
-    };
-
-    const isMobileSheet = () =>
-      window.matchMedia(
-        '(max-width: 640px), (orientation: landscape) and (max-height: 540px) and (max-width: 1024px)'
-      ).matches;
-
-    const onBackdropTouchMove = (e: TouchEvent) => {
-      if (!isMobileSheet()) return;
-      if ((e.target === backdropEl || e.target === scrimEl) && e.cancelable) {
-        e.preventDefault();
-      }
-    };
-
-    const onTouchStart = (e: TouchEvent) => {
-      if (!isMobileSheet() || e.touches.length !== 1) return;
-      const target = e.target as HTMLElement | null;
-      if (!target) return;
-      // Ignore interactive controls inside chrome (close button, inputs, selects)
-      if (target.closest('button.mushaf-modal-close-btn, input, select, textarea')) {
-        active = false;
-        return;
-      }
-      const inChrome = Boolean(
-        target.closest('.mushaf-index-sheet-handle, .mushaf-index-header, .mushaf-index-tabs-wrap')
-      );
-      const bodyEl = bodyRef.current;
-      const inBody = Boolean(bodyEl && bodyEl.contains(target));
-      if (!inChrome && !inBody) {
-        active = false;
-        return;
-      }
-      active = true;
-      dragging = false;
-      fromChrome = inChrome;
-      startedAtTop = inBody && bodyEl ? bodyEl.scrollTop <= 1 : false;
-      startX = e.touches[0].clientX;
-      startY = e.touches[0].clientY;
-      startTime = performance.now();
-      lastDy = 0;
-    };
-
-    const onTouchMove = (e: TouchEvent) => {
-      if (!active || !isMobileSheet() || e.touches.length !== 1) return;
-      const dx = e.touches[0].clientX - startX;
-      const dy = e.touches[0].clientY - startY;
-
-      if (!dragging) {
-        // Vertical chrome drag or pulling down while already at top of list
-        const canDragDown = fromChrome || startedAtTop;
-        if (!canDragDown) {
-          // If scrolling upward hits top mid-gesture, don't abruptly yank sheet
-          active = false;
-          return;
-        }
-        // Let horizontal gestures pass through if clearly horizontal
-        if (Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy)) {
-          active = false;
-          return;
-        }
-        // Dragging UP inside the list scrolls normally (never drag sheet upward)
-        if (dy < -6) {
-          if (!fromChrome) {
-            active = false;
-            return;
-          }
-          if (e.cancelable) e.preventDefault();
-          return;
-        }
-        if (dy > 8 && Math.abs(dy) >= Math.abs(dx)) {
-          dragging = true;
-          cardEl.classList.add('is-sheet-dragging');
-          scrimEl.classList.add('is-sheet-dragging');
-        } else {
-          if (fromChrome && e.cancelable) e.preventDefault();
-          return;
-        }
-      }
-
-      if (e.cancelable) e.preventDefault();
-      const clampedDy = Math.max(0, dy);
-      lastDy = clampedDy;
-      const sheetHeight = Math.max(240, cardEl.offsetHeight || window.innerHeight * 0.76);
-      const fade = Math.max(0, 1 - clampedDy / sheetHeight);
-      cardEl.style.transform = `translate3d(0, ${clampedDy}px, 0)`;
-      scrimEl.style.opacity = String(fade);
-    };
-
-    const onTouchEnd = () => {
-      if (!active) return;
-      const wasDragging = dragging;
-      const dy = lastDy;
-      const elapsed = Math.max(16, performance.now() - startTime);
-      const velocity = dy / elapsed;
-      active = false;
-      dragging = false;
-      lastDy = 0;
-
-      if (!wasDragging) return;
-      const shouldClose = dy > 90 || (dy > 45 && velocity > 0.45);
-      resetVisuals();
-      if (shouldClose) {
-        onCloseRef.current();
-      }
-    };
-
-    backdropEl.addEventListener('touchmove', onBackdropTouchMove, { passive: false });
-    cardEl.addEventListener('touchstart', onTouchStart, { passive: true });
-    cardEl.addEventListener('touchmove', onTouchMove, { passive: false });
-    cardEl.addEventListener('touchend', onTouchEnd, { passive: true });
-    cardEl.addEventListener('touchcancel', onTouchEnd, { passive: true });
-
-    return () => {
-      resetVisuals();
-      backdropEl.removeEventListener('touchmove', onBackdropTouchMove);
-      cardEl.removeEventListener('touchstart', onTouchStart);
-      cardEl.removeEventListener('touchmove', onTouchMove);
-      cardEl.removeEventListener('touchend', onTouchEnd);
-      cardEl.removeEventListener('touchcancel', onTouchEnd);
-    };
-  }, [isOpen]);
+  useMobileSheetDrag({
+    isOpen,
+    onClose: () => onCloseRef.current(),
+    cardRef,
+    backdropRef,
+    scrimRef,
+    scrollRef: bodyRef,
+    chromeSelector: '.mushaf-index-sheet-handle, .mushaf-index-header, .mushaf-index-tabs-wrap',
+    ignoreSelector: 'button.mushaf-modal-close-btn, input, select, textarea',
+  });
 
   // Center the active row via pure offsetTop math (zero scrollIntoView / getBoundingClientRect)
   useLayoutEffect(() => {
