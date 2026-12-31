@@ -49,7 +49,7 @@
 }
 
 html {
-  scrollbar-gutter: stable;
+  scrollbar-gutter: auto;
   overflow-x: clip;
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
@@ -39767,9 +39767,9 @@ body:has(.app-view-host.is-active .games-program-shell) #main-footer {
   -webkit-user-select: none !important;
 }
 
-/* Prevent horizontal scrollbar-gutter shift or scroll-anchor jump on desktop Mushaf */
+/* Prevent scroll-anchor jump on desktop Mushaf */
 html:has(#mushaf-standalone-shell) {
-  scrollbar-gutter: stable;
+  scrollbar-gutter: auto;
   overflow-anchor: none;
 }
 
@@ -39833,5 +39833,25 @@ html:has(#mushaf-standalone-shell) {
   body:has(#mushaf-standalone-shell) {
     overscroll-behavior: none;
   }
+}
+
+/* Hide scrollbars globally across the entire platform while keeping smooth scrolling active */
+html,
+body,
+*,
+*::before,
+*::after {
+  scrollbar-width: none !important;
+  scrollbar-gutter: auto !important;
+  -ms-overflow-style: none !important;
+}
+
+html::-webkit-scrollbar,
+body::-webkit-scrollbar,
+*::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+  background: transparent !important;
 }
 
