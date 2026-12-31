@@ -1,0 +1,1225 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default-deny everything unless explicitly allowed below
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Reusable Security Primitives ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidInviteToken(token) {
+      return token is string && token.size() >= 16 && token.size() <= 64 && token.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidEmail(email) {
+      return email is string
+        && email.size() >= 5
+        && email.size() <= 180
+        && email == email.lower()
+        && email.matches('^[a-z0-9._%+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$');
+    }
+
+    function isOptionalEmail(email) {
+      return email is string && (email == '' || isValidEmail(email));
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn()
+        && request.auth.token.email is string
+        && request.auth.token.email_verified == true;
+    }
+
+    function authEmail() {
+      return request.auth.token.email.lower();
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        authEmail() == 'ealaa1181@gmail.com'
+        || authEmail() == 'ahmedebeed0x@gmail.com'
+        || authEmail() == 'alaaebeed123@gmail.com'
+        || exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isActiveTeacher() {
+      return isVerifiedUser()
+        && exists(/databases/$(database)/documents/academyTeachers/$(authEmail()))
+        && get(/databases/$(database)/documents/academyTeachers/$(authEmail())).data.status == 'active';
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function hasParentUser(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId));
+    }
+
+    function isOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isOptionalInviteTokenField(data) {
+      return !('inviteToken' in data)
+        || (data.inviteToken is string && (data.inviteToken == '' || isValidInviteToken(data.inviteToken)));
+    }
+
+    function isOptionalNumberRange(data, field, minVal, maxVal) {
+      return !(field in data) || (data[field] is number && data[field] >= minVal && data[field] <= maxVal);
+    }
+
+    function isOptionalMap(data, field) {
+      return !(field in data) || data[field] is map;
+    }
+
+    function isOptionalProgramList(data, field) {
+      return !(field in data)
+        || (data[field] is list
+          && data[field].size() <= 8
+          && (data[field].size() == 0 || data[field][0] is string));
+    }
+
+    function isOptionalHttpUrl(data, field, maxLen) {
+      return !(field in data)
+        || (data[field] is string
+          && data[field].size() <= maxLen
+          && (data[field] == '' || data[field].matches('^https?://.+')));
+    }
+
+    function matchesInviteOptionalString(inviteData, inviteField, targetVal) {
+      return (!(inviteField in inviteData) && targetVal == '')
+        || (inviteField in inviteData && targetVal == inviteData[inviteField]);
+    }
+
+    // --- Validation Blueprints ---
+    function isValidAdminAccount(data, uid) {
+      return data.keys().hasAll(['uid', 'email', 'name', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'name', 'createdAt', 'updatedAt'])
+        && data.uid == uid && isValidId(data.uid)
+        && isValidEmail(data.email)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAcademyInvite(data, token) {
+      return data.keys().hasAll([
+          'token', 'role', 'status', 'targetName',
+          'claimedByEmail', 'claimedByUid', 'createdBy',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'token', 'role', 'status', 'targetName',
+          'studentId', 'teacherUid', 'teacherSpecialty', 'teacherNotes',
+          'claimedByEmail', 'claimedByUid', 'createdBy',
+          'createdAt', 'updatedAt'
+        ])
+        && data.token == token && isValidInviteToken(data.token)
+        && data.role is string && data.role in ['student', 'teacher']
+        && data.status is string && data.status in ['pending', 'claimed', 'revoked']
+        && data.targetName is string && data.targetName.size() >= 1 && data.targetName.size() <= 120
+        && isOptionalString(data, 'studentId', 128)
+        && (!(data.role == 'student') || ('studentId' in data && isValidId(data.studentId)))
+        && isOptionalString(data, 'teacherUid', 128)
+        && isOptionalString(data, 'teacherSpecialty', 160)
+        && isOptionalString(data, 'teacherNotes', 1000)
+        && isOptionalEmail(data.claimedByEmail)
+        && data.claimedByUid is string && data.claimedByUid.size() <= 128
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 180
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAcademyTeacher(data, teacherEmail) {
+      return data.keys().hasAll(['email', 'name', 'specialty', 'notes', 'status', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'email', 'name', 'specialty', 'notes', 'status',
+          'uid', 'photoURL', 'meetingUrl', 'inviteToken',
+          'sessionRate', 'currency', 'freeMonthlyAbsences',
+          'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.email == teacherEmail && isValidEmail(data.email)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.specialty is string && data.specialty.size() <= 160
+        && data.notes is string && data.notes.size() <= 1000
+        && data.status is string && data.status in ['active', 'disabled']
+        && isOptionalString(data, 'uid', 128)
+        && isOptionalString(data, 'photoURL', 500)
+        && isOptionalHttpUrl(data, 'meetingUrl', 500)
+        && isOptionalInviteTokenField(data)
+        && isOptionalNumberRange(data, 'sessionRate', 0, 100000)
+        && (!('currency' in data) || (data.currency is string && data.currency in ['EGP', 'SAR', 'USD', 'AED', 'KWD', 'QAR']))
+        && isOptionalNumberRange(data, 'freeMonthlyAbsences', 0, 31)
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 180
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAcademyStudent(data, studentId) {
+      return data.keys().hasAll([
+          'id', 'name', 'studentEmail', 'teacherEmail', 'teacherName', 'teacherUid',
+          'level', 'goal', 'notes', 'status', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'name', 'studentEmail', 'studentUid', 'teacherEmail', 'teacherName', 'teacherUid',
+          'level', 'goal', 'notes', 'status', 'inviteToken', 'meetingUrl',
+          'mushafSurahId', 'mushafSurahName', 'mushafAyahNum', 'mushafPage',
+          'tajweed', 'reading', 'book', 'whiteboard', 'enabledPrograms',
+          'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.id == studentId && isValidId(data.id)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && isOptionalEmail(data.studentEmail)
+        && isOptionalString(data, 'studentUid', 128)
+        && isOptionalEmail(data.teacherEmail)
+        && data.teacherName is string && data.teacherName.size() <= 120
+        && data.teacherUid is string && data.teacherUid.size() <= 128
+        && data.level is string && data.level in ['foundation', 'memorization']
+        && data.goal is string && data.goal.size() <= 500
+        && data.notes is string && data.notes.size() <= 2000
+        && data.status is string && data.status in ['active', 'archived']
+        && isOptionalInviteTokenField(data)
+        && isOptionalHttpUrl(data, 'meetingUrl', 500)
+        && isOptionalNumberRange(data, 'mushafSurahId', 1, 114)
+        && isOptionalString(data, 'mushafSurahName', 80)
+        && isOptionalNumberRange(data, 'mushafAyahNum', 1, 286)
+        && isOptionalNumberRange(data, 'mushafPage', 1, 604)
+        && isOptionalMap(data, 'tajweed')
+        && isOptionalMap(data, 'reading')
+        && isOptionalMap(data, 'book')
+        && isOptionalMap(data, 'whiteboard')
+        && isOptionalProgramList(data, 'enabledPrograms')
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 180
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidReportMistakeList(items) {
+      return items is list
+        && items.size() <= 30
+        && (items.size() == 0 || items[0] is map);
+    }
+
+    function isValidReportWhiteboardList(items) {
+      return items is list
+        && items.size() <= 10
+        && (items.size() == 0 || items[0] is map);
+    }
+
+    function isValidReportChecklist(items) {
+      return items is list
+        && items.size() <= 20
+        && (items.size() == 0 || items[0] is map);
+    }
+
+    function isValidSurahEntryList(items) {
+      return items is list
+        && items.size() <= 20
+        && (items.size() == 0 || items[0] is map);
+    }
+
+    function isValidAcademyReportAssets(data, reportId) {
+      return data.keys().hasAll([
+          'id', 'reportId', 'studentId', 'teacherEmail',
+          'mistakes', 'attachments', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'reportId', 'studentId', 'teacherEmail',
+          'mistakes', 'attachments', 'createdAt', 'updatedAt'
+        ])
+        && data.id == reportId && isValidId(data.id)
+        && data.reportId == reportId && isValidId(data.reportId)
+        && isValidId(data.studentId)
+        && isValidEmail(data.teacherEmail)
+        && data.mistakes is list && data.mistakes.size() <= 16
+        && data.attachments is list && data.attachments.size() <= 6
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidChecklistTemplate(data, track) {
+      return data.keys().hasAll(['track', 'items', 'updatedAt'])
+        && data.keys().hasOnly(['track', 'items', 'updatedBy', 'updatedAt'])
+        && data.track == track
+        && data.track is string && data.track in ['memorization', 'foundation']
+        && isValidReportChecklist(data.items)
+        && isOptionalString(data, 'updatedBy', 180)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAcademyReportChecklist(data, reportId) {
+      return data.keys().hasAll([
+          'id', 'reportId', 'studentId', 'studentName', 'teacherEmail', 'teacherName',
+          'sessionDate', 'track', 'items', 'hasMissedTasks', 'missedCount',
+          'supervisorNote', 'auditChecked', 'auditNote', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'reportId', 'studentId', 'studentName', 'teacherEmail', 'teacherName',
+          'sessionDate', 'track', 'items', 'hasMissedTasks', 'missedCount',
+          'supervisorNote', 'auditChecked', 'auditNote', 'auditByEmail', 'auditAt',
+          'createdAt', 'updatedAt'
+        ])
+        && data.id == reportId && isValidId(data.id)
+        && data.reportId == reportId && isValidId(data.reportId)
+        && isValidId(data.studentId)
+        && data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 120
+        && isValidEmail(data.teacherEmail)
+        && data.teacherName is string && data.teacherName.size() <= 120
+        && data.sessionDate is string && data.sessionDate.size() >= 8 && data.sessionDate.size() <= 20
+        && data.track is string && data.track in ['memorization', 'foundation']
+        && isValidReportChecklist(data.items)
+        && data.hasMissedTasks is bool
+        && data.missedCount is number && data.missedCount >= 0 && data.missedCount <= 20
+        && data.supervisorNote is string && data.supervisorNote.size() <= 1000
+        && data.auditChecked is bool
+        && data.auditNote is string && data.auditNote.size() <= 1000
+        && isOptionalString(data, 'auditByEmail', 180)
+        && isOptionalNumberRange(data, 'auditAt', 0, 9999999999999)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAcademyStudentContact(data, studentId) {
+      return data.keys().hasAll(['id', 'studentId', 'studentEmail', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'studentId', 'studentEmail', 'updatedAt'])
+        && data.id == studentId && isValidId(data.id)
+        && data.studentId == studentId && isValidId(data.studentId)
+        && isOptionalEmail(data.studentEmail)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAcademyReport(data, reportId) {
+      return data.keys().hasAll([
+          'id', 'studentId', 'studentName', 'studentEmail', 'teacherEmail',
+          'teacherName', 'academyTitle', 'sessionDate', 'surahSummary',
+          'overallRating', 'newHifzToday', 'reviewToday', 'tajweedLesson',
+          'readingLesson', 'nextHifz', 'nextReview', 'teacherNote',
+          'mistakesMeta', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'studentId', 'studentName', 'studentEmail', 'studentUid', 'teacherEmail',
+          'teacherName', 'academyTitle', 'sessionDate', 'surahSummary',
+          'overallRating', 'newHifzToday', 'reviewToday', 'newHifzEntries', 'reviewEntries',
+          'tajweedLesson', 'islamicLesson',
+          'readingLesson', 'nextHifz', 'nextReview', 'teacherNote',
+          'mistakesMeta', 'teacherChecklist',
+          'approvalStatus', 'track', 'approvedByEmail', 'approvedAt',
+          'createdAt', 'updatedAt'
+        ])
+        && data.id == reportId && isValidId(data.id)
+        && isValidId(data.studentId)
+        && data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 120
+        && isOptionalEmail(data.studentEmail)
+        && isOptionalString(data, 'studentUid', 128)
+        && isValidEmail(data.teacherEmail)
+        && data.teacherName is string && data.teacherName.size() <= 120
+        && data.academyTitle is string && data.academyTitle.size() <= 160
+        && data.sessionDate is string && data.sessionDate.size() >= 8 && data.sessionDate.size() <= 20
+        && data.surahSummary is string && data.surahSummary.size() <= 400
+        && data.overallRating is string && data.overallRating in ['excellent', 'very_good', 'good', 'needs_focus']
+        && data.newHifzToday is string && data.newHifzToday.size() <= 1500
+        && data.reviewToday is string && data.reviewToday.size() <= 1500
+        && (!('newHifzEntries' in data) || isValidSurahEntryList(data.newHifzEntries))
+        && (!('reviewEntries' in data) || isValidSurahEntryList(data.reviewEntries))
+        && data.tajweedLesson is string && data.tajweedLesson.size() <= 600
+        && isOptionalString(data, 'islamicLesson', 600)
+        && data.readingLesson is string && data.readingLesson.size() <= 600
+        && data.nextHifz is string && data.nextHifz.size() <= 1500
+        && data.nextReview is string && data.nextReview.size() <= 1500
+        && data.teacherNote is string && data.teacherNote.size() <= 3000
+        && isValidReportMistakeList(data.mistakesMeta)
+        && (!('teacherChecklist' in data) || isValidReportChecklist(data.teacherChecklist))
+        && (!('approvalStatus' in data) || (data.approvalStatus is string && data.approvalStatus in ['pending_approval', 'approved', 'needs_revision']))
+        && (!('track' in data) || (data.track is string && data.track in ['memorization', 'foundation']))
+        && isOptionalString(data, 'approvedByEmail', 180)
+        && isOptionalNumberRange(data, 'approvedAt', 0, 9999999999999)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAcademySchedule(data, sessionId) {
+      return data.keys().hasAll([
+          'id', 'studentId', 'studentName', 'studentEmail',
+          'teacherEmail', 'teacherName', 'day', 'startTime', 'durationMin',
+          'subjectKind', 'note', 'status', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'studentId', 'studentName', 'studentEmail', 'studentUid',
+          'teacherEmail', 'teacherName', 'day', 'startTime', 'durationMin',
+          'subjectKind', 'customSubject', 'note', 'status',
+          'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.id == sessionId && isValidId(data.id)
+        && isValidId(data.studentId)
+        && data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 120
+        && isOptionalEmail(data.studentEmail)
+        && isOptionalString(data, 'studentUid', 128)
+        && isValidEmail(data.teacherEmail)
+        && data.teacherName is string && data.teacherName.size() <= 120
+        && data.day is string && data.day in ['saturday', 'sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday']
+        && data.startTime is string && data.startTime.size() >= 4 && data.startTime.size() <= 8 && data.startTime.matches('^\\d{1,2}:\\d{2}$')
+        && data.durationMin is number && data.durationMin >= 5 && data.durationMin <= 480
+        && data.subjectKind is string && data.subjectKind in ['mushaf', 'reading', 'tajweed', 'books', 'whiteboard', 'custom']
+        && isOptionalString(data, 'customSubject', 120)
+        && data.note is string && data.note.size() <= 800
+        && data.status is string && data.status in ['scheduled', 'done', 'postponed', 'absent']
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 180
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAcademySessionLog(data, logId) {
+      return data.keys().hasAll([
+          'id', 'studentId', 'studentName', 'studentEmail',
+          'teacherEmail', 'teacherName', 'sessionDate', 'status',
+          'note', 'markedByRole', 'markedByEmail', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'studentId', 'studentName', 'studentEmail', 'studentUid',
+          'teacherEmail', 'teacherName', 'scheduleId', 'sessionDate', 'status',
+          'payableToTeacher', 'sessionFee',
+          'note', 'markedByRole', 'markedByEmail', 'createdAt', 'updatedAt'
+        ])
+        && data.id == logId && isValidId(data.id)
+        && isValidId(data.studentId)
+        && data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 120
+        && isOptionalEmail(data.studentEmail)
+        && isOptionalString(data, 'studentUid', 128)
+        && isValidEmail(data.teacherEmail)
+        && data.teacherName is string && data.teacherName.size() <= 120
+        && isOptionalString(data, 'scheduleId', 128)
+        && data.sessionDate is string && data.sessionDate.size() == 10 && data.sessionDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.status is string && data.status in ['completed', 'absent', 'excused', 'cancelled']
+        && (!('payableToTeacher' in data) || data.payableToTeacher is bool)
+        && isOptionalNumberRange(data, 'sessionFee', 0, 100000)
+        && data.note is string && data.note.size() <= 400
+        && data.markedByRole is string && data.markedByRole in ['admin', 'teacher']
+        && isValidEmail(data.markedByEmail)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'createdAt', 'updatedAt'])
+        && data.uid == userId
+        && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() <= 120
+        && data.email is string && data.email.size() <= 180
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStudentProfile(data, userId, studentId) {
+      return data.keys().hasAll(['id', 'ownerId', 'name', 'level', 'goal', 'notes', 'clientUpdatedAt', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'name', 'level', 'goal', 'notes',
+          'tajweed', 'reading', 'whiteboard', 'book',
+          'clientUpdatedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.id == studentId && isValidId(data.id)
+        && data.ownerId == userId && data.ownerId == request.auth.uid && isValidId(data.ownerId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.level is string && data.level in ['foundation', 'memorization']
+        && data.goal is string && data.goal.size() <= 500
+        && data.notes is string && data.notes.size() <= 2000
+        && isOptionalMap(data, 'tajweed')
+        && isOptionalMap(data, 'reading')
+        && isOptionalMap(data, 'whiteboard')
+        && isOptionalMap(data, 'book')
+        && data.clientUpdatedAt is number && data.clientUpdatedAt >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSessionReport(data, userId, reportId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'studentName', 'teacherName', 'academyTitle',
+          'sessionDate', 'surahSummary', 'overallRating',
+          'newHifzToday', 'reviewToday', 'tajweedLesson', 'islamicLesson',
+          'readingLesson', 'nextHifz', 'nextReview', 'teacherNote',
+          'mistakesMeta', 'whiteboardMeta', 'clientUpdatedAt',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'studentName', 'teacherName', 'academyTitle',
+          'sessionDate', 'surahSummary', 'overallRating',
+          'newHifzToday', 'reviewToday', 'tajweedLesson', 'islamicLesson',
+          'readingLesson', 'nextHifz', 'nextReview', 'teacherNote',
+          'surahEntries', 'skillRatings',
+          'mistakesMeta', 'whiteboardMeta', 'clientUpdatedAt',
+          'createdAt', 'updatedAt'
+        ])
+        && data.id == reportId && isValidId(data.id)
+        && data.ownerId == userId && data.ownerId == request.auth.uid && isValidId(data.ownerId)
+        && data.studentName is string && data.studentName.size() <= 120
+        && data.teacherName is string && data.teacherName.size() <= 120
+        && data.academyTitle is string && data.academyTitle.size() <= 160
+        && data.sessionDate is string && data.sessionDate.size() >= 8 && data.sessionDate.size() <= 20
+        && data.surahSummary is string && data.surahSummary.size() <= 400
+        && data.overallRating is string && data.overallRating in ['excellent', 'very_good', 'good', 'needs_focus']
+        && data.newHifzToday is string && data.newHifzToday.size() <= 1500
+        && data.reviewToday is string && data.reviewToday.size() <= 1500
+        && data.tajweedLesson is string && data.tajweedLesson.size() <= 600
+        && data.islamicLesson is string && data.islamicLesson.size() <= 600
+        && data.readingLesson is string && data.readingLesson.size() <= 600
+        && data.nextHifz is string && data.nextHifz.size() <= 1500
+        && data.nextReview is string && data.nextReview.size() <= 1500
+        && data.teacherNote is string && data.teacherNote.size() <= 3000
+        && isOptionalMap(data, 'surahEntries')
+        && isOptionalMap(data, 'skillRatings')
+        && isValidReportMistakeList(data.mistakesMeta)
+        && isValidReportWhiteboardList(data.whiteboardMeta)
+        && data.clientUpdatedAt is number && data.clientUpdatedAt >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidScheduleSession(data, userId, sessionId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'day', 'startTime', 'durationMin',
+          'studentName', 'isExternalStudent', 'subjectKind',
+          'note', 'status', 'clientUpdatedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'day', 'startTime', 'durationMin',
+          'studentName', 'studentKey', 'isExternalStudent', 'subjectKind',
+          'customSubject', 'note', 'status', 'clientUpdatedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.id == sessionId && isValidId(data.id)
+        && data.ownerId == userId && data.ownerId == request.auth.uid && isValidId(data.ownerId)
+        && data.day is string && data.day in ['saturday', 'sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday']
+        && data.startTime is string && data.startTime.size() >= 4 && data.startTime.size() <= 8 && data.startTime.matches('^\\d{1,2}:\\d{2}$')
+        && data.durationMin is number && data.durationMin >= 5 && data.durationMin <= 480
+        && data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 120
+        && isOptionalString(data, 'studentKey', 120)
+        && data.isExternalStudent is bool
+        && data.subjectKind is string && data.subjectKind in ['mushaf', 'reading', 'tajweed', 'books', 'whiteboard', 'custom']
+        && isOptionalString(data, 'customSubject', 120)
+        && data.note is string && data.note.size() <= 800
+        && data.status is string && data.status in ['scheduled', 'done', 'postponed', 'absent']
+        && data.clientUpdatedAt is number && data.clientUpdatedAt >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTrialBooking(data, bookingId) {
+      return data.keys().hasAll([
+          'id', 'studentName', 'phone', 'ageGroup', 'track',
+          'preferredTime', 'status', 'adminNote', 'source',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'studentName', 'phone', 'ageGroup', 'track',
+          'preferredTime', 'status', 'adminNote', 'source',
+          'createdAt', 'updatedAt'
+        ])
+        && data.id == bookingId && isValidId(data.id)
+        && data.studentName is string && data.studentName.size() >= 2 && data.studentName.size() <= 120
+        && data.phone is string && data.phone.size() >= 7 && data.phone.size() <= 24 && data.phone.matches('^[+0-9\\s\\-()]{7,24}$')
+        && data.ageGroup is string && data.ageGroup in ['طفل (4-12)', 'شاب (13-18)', 'كبير']
+        && data.track is string && data.track in ['تأسيس وقراءة', 'حفظ ومراجعة', 'تجويد ومخارج', 'تصحيح تلاوة']
+        && data.preferredTime is string && data.preferredTime.size() <= 160
+        && data.status is string && data.status in ['new', 'contacted', 'booked', 'archived']
+        && data.adminNote is string && data.adminNote.size() <= 500
+        && data.source is string && data.source == 'landing_page'
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Public Trial Booking Requests (Create-Only for Visitors; Admin-Only Read/Manage) ---
+    match /trialBookings/{bookingId} {
+      allow get: if isValidId(bookingId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(bookingId)
+        && isValidTrialBooking(incoming(), bookingId)
+        && incoming().status == 'new'
+        && incoming().adminNote == ''
+        && incoming().source == 'landing_page'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(bookingId)
+        && isAdmin()
+        && isValidTrialBooking(incoming(), bookingId)
+        && incoming().id == existing().id
+        && incoming().studentName == existing().studentName
+        && incoming().phone == existing().phone
+        && incoming().ageGroup == existing().ageGroup
+        && incoming().track == existing().track
+        && incoming().preferredTime == existing().preferredTime
+        && incoming().source == existing().source
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNote', 'updatedAt']);
+      allow delete: if isValidId(bookingId) && isAdmin();
+    }
+
+    // --- Multi-Role Academy Collections ---
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && (isAdmin() || (isVerifiedUser() && request.auth.uid == uid));
+      allow list: if isAdmin();
+      allow create: if isAdmin()
+        && isValidId(uid)
+        && isValidAdminAccount(incoming(), uid)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(uid)
+        && isValidAdminAccount(incoming(), uid)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'name', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(uid);
+    }
+
+    // --- Direct Single-Use Invite Links (Admin manages; atomic claim via getAfter) ---
+    match /academyInvites/{token} {
+      allow get: if isValidInviteToken(token) && (
+        isAdmin()
+        || (
+          isVerifiedUser()
+          && resource != null
+          && (
+            existing().status == 'pending'
+            || existing().claimedByUid == request.auth.uid
+          )
+        )
+      );
+      allow list: if isAdmin();
+      allow create: if isValidInviteToken(token)
+        && isValidAcademyInvite(incoming(), token)
+        && incoming().status == 'pending'
+        && incoming().claimedByEmail == ''
+        && incoming().claimedByUid == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isValidInviteToken(token)
+        && isValidAcademyInvite(incoming(), token)
+        && incoming().token == existing().token
+        && incoming().role == existing().role
+        && incoming().targetName == existing().targetName
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Admin revoke/manage
+          (
+            isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+          // Action 2: Verified user atomically claims a pending invite
+          || (
+            isVerifiedUser()
+            && existing().status == 'pending'
+            && incoming().status == 'claimed'
+            && incoming().claimedByEmail == authEmail()
+            && incoming().claimedByUid == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'claimedByEmail', 'claimedByUid', 'updatedAt'
+            ])
+            && (
+              (
+                existing().role == 'student'
+                && 'studentId' in existing()
+                && isValidId(existing().studentId)
+                && getAfter(/databases/$(database)/documents/academyStudents/$(existing().studentId)).data.studentUid == request.auth.uid
+              )
+              || (
+                existing().role == 'teacher'
+                && existsAfter(/databases/$(database)/documents/academyTeachers/$(authEmail()))
+                && getAfter(/databases/$(database)/documents/academyTeachers/$(authEmail())).data.inviteToken == token
+              )
+            )
+          )
+        );
+      allow delete: if isValidInviteToken(token) && isAdmin();
+    }
+
+    // --- Admin-only private parent contact emails (teachers & students have zero access) ---
+    match /academyStudentContacts/{studentId} {
+      allow get: if isValidId(studentId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(studentId)
+        && isValidAcademyStudentContact(incoming(), studentId)
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isValidId(studentId)
+        && isValidAcademyStudentContact(incoming(), studentId)
+        && incoming().id == existing().id
+        && incoming().studentId == existing().studentId
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow delete: if isValidId(studentId) && isAdmin();
+    }
+
+    match /academyTeachers/{teacherEmail} {
+      allow get: if isValidEmail(teacherEmail) && (
+        isAdmin()
+        || (isVerifiedUser() && authEmail() == teacherEmail)
+      );
+      allow list: if isAdmin() || (isVerifiedUser() && resource.data.email == authEmail());
+      allow create: if isValidEmail(teacherEmail)
+        && isValidAcademyTeacher(incoming(), teacherEmail)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            isVerifiedUser()
+            && authEmail() == teacherEmail
+            && incoming().status == 'active'
+            && 'uid' in incoming()
+            && incoming().uid == request.auth.uid
+            && 'inviteToken' in incoming()
+            && isValidInviteToken(incoming().inviteToken)
+            && exists(/databases/$(database)/documents/academyInvites/$(incoming().inviteToken))
+            && get(/databases/$(database)/documents/academyInvites/$(incoming().inviteToken)).data.status == 'pending'
+            && get(/databases/$(database)/documents/academyInvites/$(incoming().inviteToken)).data.role == 'teacher'
+            && incoming().name == get(/databases/$(database)/documents/academyInvites/$(incoming().inviteToken)).data.targetName
+            && matchesInviteOptionalString(
+              get(/databases/$(database)/documents/academyInvites/$(incoming().inviteToken)).data,
+              'teacherSpecialty',
+              incoming().specialty
+            )
+            && matchesInviteOptionalString(
+              get(/databases/$(database)/documents/academyInvites/$(incoming().inviteToken)).data,
+              'teacherNotes',
+              incoming().notes
+            )
+            && incoming().createdBy == get(/databases/$(database)/documents/academyInvites/$(incoming().inviteToken)).data.createdBy
+            && getAfter(/databases/$(database)/documents/academyInvites/$(incoming().inviteToken)).data.status == 'claimed'
+            && getAfter(/databases/$(database)/documents/academyInvites/$(incoming().inviteToken)).data.claimedByUid == request.auth.uid
+            && getAfter(/databases/$(database)/documents/academyInvites/$(incoming().inviteToken)).data.claimedByEmail == authEmail()
+          )
+        );
+      allow update: if isValidEmail(teacherEmail)
+        && isValidAcademyTeacher(incoming(), teacherEmail)
+        && incoming().email == existing().email
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'specialty', 'notes', 'status', 'uid', 'photoURL', 'meetingUrl',
+            'sessionRate', 'currency', 'freeMonthlyAbsences', 'updatedAt'
+          ]))
+          || (
+            isVerifiedUser()
+            && authEmail() == teacherEmail
+            && existing().status == 'active'
+            && incoming().status == existing().status
+            && (!('uid' in incoming().diff(existing()).affectedKeys()) || incoming().uid == request.auth.uid)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['uid', 'photoURL', 'updatedAt'])
+          )
+        );
+      allow delete: if isAdmin() && isValidEmail(teacherEmail);
+    }
+
+    match /academyStudents/{studentId} {
+      allow get: if isValidId(studentId) && (
+        isAdmin()
+        || (resource != null && isActiveTeacher() && existing().teacherEmail == authEmail())
+        || (resource != null && isVerifiedUser() && (
+          ('studentUid' in existing() && existing().studentUid != '' && existing().studentUid == request.auth.uid)
+          || (existing().studentEmail != '' && existing().studentEmail == authEmail())
+        ))
+      );
+      allow list: if isAdmin()
+        || (isActiveTeacher() && resource.data.teacherEmail == authEmail())
+        || (isVerifiedUser() && (
+          ('studentUid' in resource.data && resource.data.studentUid != '' && resource.data.studentUid == request.auth.uid)
+          || (resource.data.studentEmail != '' && resource.data.studentEmail == authEmail())
+        ));
+      allow create: if isValidId(studentId)
+        && isValidAcademyStudent(incoming(), studentId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isValidId(studentId)
+        && isValidAcademyStudent(incoming(), studentId)
+        && incoming().id == existing().id
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Admin full update
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'studentEmail', 'studentUid', 'teacherEmail', 'teacherName', 'teacherUid',
+            'level', 'goal', 'notes', 'status', 'inviteToken', 'meetingUrl',
+            'mushafSurahId', 'mushafSurahName', 'mushafAyahNum', 'mushafPage',
+            'tajweed', 'reading', 'book', 'whiteboard', 'enabledPrograms', 'updatedAt'
+          ]))
+          // Action 2: Assigned teacher update (educational progress & notes only)
+          || (
+            isActiveTeacher()
+            && existing().teacherEmail == authEmail()
+            && incoming().teacherEmail == existing().teacherEmail
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'level', 'goal', 'notes',
+              'mushafSurahId', 'mushafSurahName', 'mushafAyahNum', 'mushafPage',
+              'tajweed', 'reading', 'book', 'whiteboard', 'enabledPrograms', 'updatedAt'
+            ])
+          )
+          // Action 3: Parent/student atomically links opaque studentUid using single-use invite token (zero email stored on doc)
+          || (
+            isVerifiedUser()
+            && existing().status == 'active'
+            && (!('studentUid' in existing()) || existing().studentUid == '')
+            && 'inviteToken' in existing()
+            && isValidInviteToken(existing().inviteToken)
+            && incoming().studentUid == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['studentUid', 'updatedAt'])
+            && exists(/databases/$(database)/documents/academyInvites/$(existing().inviteToken))
+            && get(/databases/$(database)/documents/academyInvites/$(existing().inviteToken)).data.status == 'pending'
+            && get(/databases/$(database)/documents/academyInvites/$(existing().inviteToken)).data.role == 'student'
+            && get(/databases/$(database)/documents/academyInvites/$(existing().inviteToken)).data.studentId == studentId
+            && getAfter(/databases/$(database)/documents/academyInvites/$(existing().inviteToken)).data.status == 'claimed'
+            && getAfter(/databases/$(database)/documents/academyInvites/$(existing().inviteToken)).data.claimedByUid == request.auth.uid
+            && getAfter(/databases/$(database)/documents/academyInvites/$(existing().inviteToken)).data.claimedByEmail == authEmail()
+          )
+        );
+      allow delete: if isValidId(studentId) && isAdmin();
+    }
+
+    match /academyReports/{reportId} {
+      allow get: if isValidId(reportId) && (
+        isAdmin()
+        || (isActiveTeacher() && (resource == null || existing().teacherEmail == authEmail()))
+        || (
+          resource != null
+          && isVerifiedUser()
+          && ('approvalStatus' in existing() && existing().approvalStatus == 'approved')
+          && (
+            ('studentUid' in existing() && existing().studentUid != '' && existing().studentUid == request.auth.uid)
+            || (existing().studentEmail != '' && existing().studentEmail == authEmail())
+          )
+        )
+      );
+      allow list: if isAdmin()
+        || (isActiveTeacher() && resource.data.teacherEmail == authEmail())
+        || (
+          isVerifiedUser()
+          && ('approvalStatus' in resource.data && resource.data.approvalStatus == 'approved')
+          && (
+            ('studentUid' in resource.data && resource.data.studentUid != '' && resource.data.studentUid == request.auth.uid)
+            || (resource.data.studentEmail != '' && resource.data.studentEmail == authEmail())
+          )
+        );
+      allow create: if isValidId(reportId)
+        && isValidAcademyReport(incoming(), reportId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            isActiveTeacher()
+            && incoming().teacherEmail == authEmail()
+            && incoming().approvalStatus == 'pending_approval'
+            && !('approvedByEmail' in incoming())
+            && !('approvedAt' in incoming())
+            && !('teacherChecklist' in incoming())
+          )
+        );
+      allow update: if isValidId(reportId)
+        && isValidAcademyReport(incoming(), reportId)
+        && incoming().id == existing().id
+        && incoming().studentId == existing().studentId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'studentName', 'studentEmail', 'studentUid', 'teacherEmail', 'teacherName',
+              'academyTitle', 'sessionDate', 'surahSummary', 'overallRating',
+              'newHifzToday', 'reviewToday', 'newHifzEntries', 'reviewEntries',
+              'tajweedLesson', 'islamicLesson', 'readingLesson',
+              'nextHifz', 'nextReview', 'teacherNote', 'mistakesMeta',
+              'approvalStatus', 'track', 'approvedByEmail', 'approvedAt', 'updatedAt'
+            ])
+          )
+          || (
+            isActiveTeacher()
+            && existing().teacherEmail == authEmail()
+            && incoming().teacherEmail == existing().teacherEmail
+            && incoming().studentEmail == existing().studentEmail
+            && ((!('studentUid' in existing()) && !('studentUid' in incoming()))
+              || ('studentUid' in existing() && 'studentUid' in incoming() && incoming().studentUid == existing().studentUid))
+            && (!('approvalStatus' in existing()) || existing().approvalStatus != 'approved')
+            && incoming().approvalStatus == 'pending_approval'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'studentName', 'teacherName', 'academyTitle', 'sessionDate', 'surahSummary',
+              'overallRating', 'newHifzToday', 'reviewToday', 'newHifzEntries', 'reviewEntries',
+              'tajweedLesson', 'islamicLesson', 'readingLesson',
+              'nextHifz', 'nextReview', 'teacherNote', 'mistakesMeta',
+              'approvalStatus', 'track', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(reportId) && isAdmin();
+    }
+
+    // --- Lazy-loaded compressed marked ayah images & attachments (mirrors parent approval gate) ---
+    match /academyReportAssets/{reportId} {
+      allow get: if isValidId(reportId) && (
+        isAdmin()
+        || (isActiveTeacher() && (resource == null || existing().teacherEmail == authEmail()))
+        || (
+          resource != null
+          && isVerifiedUser()
+          && exists(/databases/$(database)/documents/academyReports/$(reportId))
+          && ('approvalStatus' in get(/databases/$(database)/documents/academyReports/$(reportId)).data)
+          && get(/databases/$(database)/documents/academyReports/$(reportId)).data.approvalStatus == 'approved'
+          && (
+            ('studentUid' in get(/databases/$(database)/documents/academyReports/$(reportId)).data
+              && get(/databases/$(database)/documents/academyReports/$(reportId)).data.studentUid != ''
+              && get(/databases/$(database)/documents/academyReports/$(reportId)).data.studentUid == request.auth.uid)
+            || (get(/databases/$(database)/documents/academyReports/$(reportId)).data.studentEmail != ''
+              && get(/databases/$(database)/documents/academyReports/$(reportId)).data.studentEmail == authEmail())
+          )
+        )
+      );
+      allow list: if isAdmin();
+      allow create: if isValidId(reportId)
+        && isValidAcademyReportAssets(incoming(), reportId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (isAdmin() || (isActiveTeacher() && incoming().teacherEmail == authEmail()));
+      allow update: if isValidId(reportId)
+        && isValidAcademyReportAssets(incoming(), reportId)
+        && incoming().id == existing().id
+        && incoming().reportId == existing().reportId
+        && incoming().studentId == existing().studentId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            isActiveTeacher()
+            && existing().teacherEmail == authEmail()
+            && incoming().teacherEmail == existing().teacherEmail
+            && (
+              !exists(/databases/$(database)/documents/academyReports/$(reportId))
+              || !('approvalStatus' in get(/databases/$(database)/documents/academyReports/$(reportId)).data)
+              || get(/databases/$(database)/documents/academyReports/$(reportId)).data.approvalStatus != 'approved'
+            )
+          )
+        );
+      allow delete: if isValidId(reportId) && isAdmin();
+    }
+
+    // --- Admin-managed checklist templates per track (Zero parent/student access) ---
+    match /academyChecklistTemplates/{track} {
+      allow get: if track in ['memorization', 'foundation'] && (isAdmin() || isActiveTeacher());
+      allow list: if isAdmin() || isActiveTeacher();
+      allow create: if track in ['memorization', 'foundation']
+        && isAdmin()
+        && isValidChecklistTemplate(incoming(), track)
+        && incoming().updatedAt == request.time;
+      allow update: if track in ['memorization', 'foundation']
+        && isAdmin()
+        && isValidChecklistTemplate(incoming(), track)
+        && incoming().track == existing().track
+        && incoming().updatedAt == request.time;
+      allow delete: if track in ['memorization', 'foundation'] && isAdmin();
+    }
+
+    // --- Completely isolated internal checklists, supervisor notes & QA audits (Zero parent/student access) ---
+    match /academyReportChecklists/{reportId} {
+      allow get: if isValidId(reportId) && (
+        isAdmin()
+        || (isActiveTeacher() && (resource == null || existing().teacherEmail == authEmail()))
+      );
+      allow list: if isAdmin()
+        || (isActiveTeacher() && resource.data.teacherEmail == authEmail());
+      allow create: if isValidId(reportId)
+        && isValidAcademyReportChecklist(incoming(), reportId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            isActiveTeacher()
+            && incoming().teacherEmail == authEmail()
+            && incoming().supervisorNote == ''
+            && incoming().auditChecked == false
+            && incoming().auditNote == ''
+            && !('auditByEmail' in incoming())
+            && !('auditAt' in incoming())
+          )
+        );
+      allow update: if isValidId(reportId)
+        && isValidAcademyReportChecklist(incoming(), reportId)
+        && incoming().id == existing().id
+        && incoming().reportId == existing().reportId
+        && incoming().studentId == existing().studentId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'studentName', 'teacherName', 'sessionDate', 'track', 'items',
+              'hasMissedTasks', 'missedCount', 'supervisorNote',
+              'auditChecked', 'auditNote', 'auditByEmail', 'auditAt', 'updatedAt'
+            ])
+          )
+          || (
+            isActiveTeacher()
+            && existing().teacherEmail == authEmail()
+            && incoming().teacherEmail == existing().teacherEmail
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'studentName', 'teacherName', 'sessionDate', 'track', 'items',
+              'hasMissedTasks', 'missedCount', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(reportId) && isAdmin();
+    }
+
+    match /academySchedules/{sessionId} {
+      allow get: if isValidId(sessionId) && (
+        isAdmin()
+        || (isActiveTeacher() && (resource == null || existing().teacherEmail == authEmail()))
+        || (resource != null && isVerifiedUser() && (
+          ('studentUid' in existing() && existing().studentUid != '' && existing().studentUid == request.auth.uid)
+          || (existing().studentEmail != '' && existing().studentEmail == authEmail())
+        ))
+      );
+      allow list: if isAdmin()
+        || (isActiveTeacher() && resource.data.teacherEmail == authEmail())
+        || (isVerifiedUser() && (
+          ('studentUid' in resource.data && resource.data.studentUid != '' && resource.data.studentUid == request.auth.uid)
+          || (resource.data.studentEmail != '' && resource.data.studentEmail == authEmail())
+        ));
+      allow create: if isValidId(sessionId)
+        && isValidAcademySchedule(incoming(), sessionId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isValidId(sessionId)
+        && isValidAcademySchedule(incoming(), sessionId)
+        && incoming().id == existing().id
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && isAdmin()
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'studentId', 'studentName', 'studentEmail', 'studentUid', 'teacherEmail', 'teacherName',
+          'day', 'startTime', 'durationMin', 'subjectKind', 'customSubject',
+          'note', 'status', 'updatedAt'
+        ]);
+      allow delete: if isValidId(sessionId) && isAdmin();
+    }
+
+    match /academySessionLogs/{logId} {
+      allow get: if isValidId(logId) && (
+        isAdmin()
+        || (isActiveTeacher() && (resource == null || existing().teacherEmail == authEmail()))
+        || (resource != null && isVerifiedUser() && (
+          ('studentUid' in existing() && existing().studentUid != '' && existing().studentUid == request.auth.uid)
+          || (existing().studentEmail != '' && existing().studentEmail == authEmail())
+        ))
+      );
+      allow list: if isAdmin()
+        || (isActiveTeacher() && resource.data.teacherEmail == authEmail())
+        || (isVerifiedUser() && (
+          ('studentUid' in resource.data && resource.data.studentUid != '' && resource.data.studentUid == request.auth.uid)
+          || (resource.data.studentEmail != '' && resource.data.studentEmail == authEmail())
+        ));
+      allow create: if isValidId(logId)
+        && isValidAcademySessionLog(incoming(), logId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().markedByRole == 'admin' && incoming().markedByEmail == authEmail())
+          || (
+            isActiveTeacher()
+            && incoming().teacherEmail == authEmail()
+            && incoming().markedByRole == 'teacher'
+            && incoming().markedByEmail == authEmail()
+            && incoming().status == 'completed'
+            && !('payableToTeacher' in incoming())
+            && !('sessionFee' in incoming())
+          )
+        );
+      allow update: if isValidId(logId)
+        && isValidAcademySessionLog(incoming(), logId)
+        && incoming().id == existing().id
+        && incoming().studentId == existing().studentId
+        && incoming().sessionDate == existing().sessionDate
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isAdmin()
+            && incoming().markedByRole == 'admin'
+            && incoming().markedByEmail == authEmail()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'studentName', 'studentEmail', 'studentUid', 'teacherEmail', 'teacherName',
+              'scheduleId', 'status', 'payableToTeacher', 'sessionFee',
+              'note', 'markedByRole', 'markedByEmail', 'updatedAt'
+            ])
+          )
+          || (
+            isActiveTeacher()
+            && existing().teacherEmail == authEmail()
+            && existing().status != 'cancelled'
+            && incoming().teacherEmail == existing().teacherEmail
+            && incoming().markedByRole == 'teacher'
+            && incoming().markedByEmail == authEmail()
+            && incoming().status == 'completed'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'studentName', 'studentEmail', 'teacherEmail', 'teacherName',
+              'scheduleId', 'status', 'note', 'markedByRole', 'markedByEmail', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(logId) && isAdmin();
+    }
+
+    // --- Existing Private Teacher Workspace Collections ---
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'updatedAt']);
+      allow delete: if false;
+
+      match /students/{studentId} {
+        allow get: if isValidId(userId) && isValidId(studentId) && isOwner(userId) && (resource == null || existing().ownerId == request.auth.uid);
+        allow list: if isValidId(userId) && isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(studentId)
+          && isOwner(userId)
+          && isValidStudentProfile(incoming(), userId, studentId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasParentUser(userId);
+        allow update: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(studentId)
+          && isOwner(userId)
+          && isValidStudentProfile(incoming(), userId, studentId)
+          && existing().ownerId == request.auth.uid
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'level', 'goal', 'notes',
+            'tajweed', 'reading', 'whiteboard', 'book',
+            'clientUpdatedAt', 'updatedAt'
+          ]);
+        allow delete: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(studentId)
+          && isOwner(userId)
+          && existing().ownerId == request.auth.uid;
+      }
+
+      match /reports/{reportId} {
+        allow get: if isValidId(userId) && isValidId(reportId) && isOwner(userId) && (resource == null || existing().ownerId == request.auth.uid);
+        allow list: if isValidId(userId) && isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(reportId)
+          && isOwner(userId)
+          && isValidSessionReport(incoming(), userId, reportId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasParentUser(userId);
+        allow update: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(reportId)
+          && isOwner(userId)
+          && isValidSessionReport(incoming(), userId, reportId)
+          && existing().ownerId == request.auth.uid
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'studentName', 'teacherName', 'academyTitle',
+            'sessionDate', 'surahSummary', 'overallRating',
+            'newHifzToday', 'reviewToday', 'tajweedLesson', 'islamicLesson',
+            'readingLesson', 'nextHifz', 'nextReview', 'teacherNote',
+            'surahEntries', 'skillRatings',
+            'mistakesMeta', 'whiteboardMeta', 'clientUpdatedAt', 'updatedAt'
+          ]);
+        allow delete: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(reportId)
+          && isOwner(userId)
+          && existing().ownerId == request.auth.uid;
+      }
+
+      match /schedule/{sessionId} {
+        allow get: if isValidId(userId) && isValidId(sessionId) && isOwner(userId) && (resource == null || existing().ownerId == request.auth.uid);
+        allow list: if isValidId(userId) && isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(sessionId)
+          && isOwner(userId)
+          && isValidScheduleSession(incoming(), userId, sessionId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasParentUser(userId);
+        allow update: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(sessionId)
+          && isOwner(userId)
+          && isValidScheduleSession(incoming(), userId, sessionId)
+          && existing().ownerId == request.auth.uid
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'day', 'startTime', 'durationMin',
+            'studentName', 'studentKey', 'isExternalStudent', 'subjectKind',
+            'customSubject', 'note', 'status', 'clientUpdatedAt', 'updatedAt'
+          ]);
+        allow delete: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(sessionId)
+          && isOwner(userId)
+          && existing().ownerId == request.auth.uid;
+      }
+    }
+  }
+}

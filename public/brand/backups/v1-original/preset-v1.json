@@ -1,0 +1,23 @@
+{
+  "label": "Original Approved Logo Snapshot (Before #D97706 onLight & 27px landing header)",
+  "font": "HaqqBookIcon (public/fonts/haqq-book-icon.ttf, 1936 bytes)",
+  "ribbonColorEverywhere": "#F59E0B",
+  "bookColorOnDark": "#FFFFFF",
+  "bookColorOnLight": "#003BE0",
+  "landingHeaderFontSize": "size-sm (23px)",
+  "landingFooterFontSize": "size-sm (23px)",
+  "bookDimensions": {
+    "width": "1.336em",
+    "height": "0.90em",
+    "top": "0.04em",
+    "transform": "none",
+    "strokeWidth": 8.4,
+    "ribbonGapUnits": 3.0
+  },
+  "wordmark": {
+    "font": "Zain 800",
+    "gap": "0.28em",
+    "fathaStroke": 7.0,
+    "shaddaStroke": 6.2
+  }
+}

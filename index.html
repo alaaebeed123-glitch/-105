@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>حَقَّ تِلَاوَتِهِ | أكاديمية تعليم القرآن والتجويد والتأسيس القرائي</title>
+    <meta name="description" content="أكاديمية حَقَّ تِلَاوَتِهِ لتعليم القرآن الكريم والتجويد والتأسيس القرائي والتربية الإسلامية بحلقات مباشرة وتقارير متابعة واضحة." />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="ar_EG" />
+    <meta property="og:title" content="حَقَّ تِلَاوَتِهِ | أكاديمية تعليم القرآن والتجويد والتأسيس القرائي" />
+    <meta property="og:description" content="أكاديمية حَقَّ تِلَاوَتِهِ لتعليم القرآن الكريم والتجويد والتأسيس القرائي والتربية الإسلامية بحلقات مباشرة وتقارير متابعة واضحة." />
+    <meta property="og:image" content="/og-image.png?v=2" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="حَقَّ تِلَاوَتِهِ | أكاديمية تعليم القرآن والتجويد والتأسيس القرائي" />
+    <meta name="twitter:description" content="أكاديمية حَقَّ تِلَاوَتِهِ لتعليم القرآن الكريم والتجويد والتأسيس القرائي والتربية الإسلامية بحلقات مباشرة وتقارير متابعة واضحة." />
+    <meta name="twitter:image" content="/og-image.png?v=2" />
+    <meta name="theme-color" content="#003BE0" />
+    <meta name="color-scheme" content="light" />
+    <meta name="darkreader-lock" />
+    <link rel="icon" href="/favicon.ico" sizes="48x48" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/site.webmanifest" />
+    <link rel="preload" href="/fonts/hafs.18.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Baloo+Bhaijaan+2:wght@500;600;700;800&family=Cairo:wght@400;500;600;700;800;900&family=Amiri:ital,wght@0,400;0,700;1,400&family=Amiri+Quran&family=Scheherazade+New:wght@400;500;600;700&family=Noto+Naskh+Arabic:wght@400;500;600;700&family=Lemonada:wght@400;500;600;700;800&family=Reem+Kufi:wght@500;600;700;800&family=Tajawal:wght@500;700;800;900&family=Almarai:wght@700;800&family=Zain:ital,wght@0,700;0,800;0,900&family=Kufam:ital,wght@0,700;0,800;0,900&display=block" rel="stylesheet" crossorigin="anonymous">
+    <style>
+      html.fonts-pending #root {
+        opacity: 0;
+      }
+      html.fonts-ready #root {
+        opacity: 1;
+        transition: opacity 0.14s ease-out;
+      }
+    </style>
+    <script>
+      (function () {
+        try {
+          localStorage.removeItem('safara_theme');
+          localStorage.setItem('safara_reading_theme', 'light');
+        } catch (e) {}
+        var root = document.documentElement;
+        root.classList.remove('dark');
+        root.classList.add('light');
+        root.setAttribute('data-theme', 'light');
+        root.style.colorScheme = 'light';
+
+        root.classList.add('fonts-pending');
+        var reveal = function () {
+          if (root.classList.contains('fonts-ready')) return;
+          root.classList.remove('fonts-pending');
+          root.classList.add('fonts-ready');
+        };
+        var fallbackTimer = window.setTimeout(reveal, 1500);
+        try {
+          if (document.fonts && typeof document.fonts.load === 'function') {
+            var sample = 'بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ';
+            Promise.all([
+              document.fonts.load('700 16px "Cairo"', sample).catch(function () {}),
+              document.fonts.load('800 16px "Cairo"', sample).catch(function () {}),
+              document.fonts.load('900 16px "Cairo"', sample).catch(function () {}),
+              document.fonts.load('700 32px "Zain"', sample).catch(function () {}),
+              document.fonts.load('800 32px "Zain"', sample).catch(function () {}),
+              document.fonts.load('900 32px "Zain"', sample).catch(function () {}),
+              document.fonts.load('800 32px "Kufam"', sample).catch(function () {}),
+              document.fonts.load('700 24px "Almarai"', sample).catch(function () {}),
+              document.fonts.load('800 32px "Almarai"', sample).catch(function () {}),
+              document.fonts.load('700 24px "IBM Plex Sans Arabic"', sample).catch(function () {}),
+              document.fonts.load('400 18px "Amiri"', sample).catch(function () {}),
+              document.fonts.load('16px "UthmanicHafs"', sample).catch(function () {}),
+              document.fonts.ready.catch(function () {})
+            ]).then(function () {
+              window.clearTimeout(fallbackTimer);
+              reveal();
+            });
+          } else {
+            window.clearTimeout(fallbackTimer);
+            reveal();
+          }
+        } catch (e) {
+          window.clearTimeout(fallbackTimer);
+          reveal();
+        }
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
+
