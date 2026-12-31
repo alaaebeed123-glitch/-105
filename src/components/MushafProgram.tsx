@@ -129,6 +129,7 @@ import {
 import {
   clearPendingMushafJump,
   setReportAyahContextMode,
+  switchDraftToStudent,
   upsertCapturedAyahMistake,
   useSessionReport,
   type CapturedMistakePageSlice,
@@ -805,6 +806,7 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
   onTriggerConfetti,
   canSendToReport,
   onGoHome,
+  onOpenReports,
 }) => {
   const hasPractice = !!practiceConfig && practiceConfig.targetLetters.length > 0;
   const targetLetters = practiceConfig?.targetLetters ?? [];
@@ -845,7 +847,6 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
     shouldPersistStandalonePrefs ? loadSavedMushafZoom() : 1
   );
   const [pageTurn, setPageTurn] = useState<{ dir: 'next' | 'prev'; seq: number } | null>(null);
-  const turnSeqRef = useRef(0);
   const pageBodyRef = useRef<HTMLDivElement>(null);
   const ayahHoverLayerRef = useRef<HTMLDivElement>(null);
   const ayahSelectedLayerRef = useRef<HTMLDivElement>(null);
@@ -890,6 +891,38 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
     ayahContextMode,
   } = useSessionReport();
   const [isCapturingReportAyah, setIsCapturingReportAyah] = useState(false);
+  const [reportToast, setReportToast] = useState<{
+    id: number;
+    kind: 'success' | 'warning' | 'error';
+    message: string;
+    showOpenReport?: boolean;
+  } | null>(null);
+  const reportToastTimerRef = useRef<number | null>(null);
+  const showReportToast = useCallback(
+    (
+      kind: 'success' | 'warning' | 'error',
+      message: string,
+      showOpenReport = false
+    ) => {
+      if (reportToastTimerRef.current !== null) {
+        window.clearTimeout(reportToastTimerRef.current);
+      }
+      setReportToast({ id: Date.now(), kind, message, showOpenReport });
+      reportToastTimerRef.current = window.setTimeout(() => {
+        setReportToast(null);
+        reportToastTimerRef.current = null;
+      }, 4500);
+    },
+    []
+  );
+  useEffect(
+    () => () => {
+      if (reportToastTimerRef.current !== null) {
+        window.clearTimeout(reportToastTimerRef.current);
+      }
+    },
+    []
+  );
   const [reportRangeModalTarget, setReportRangeModalTarget] =
     useState<ReportRangeModalTarget | null>(null);
   const [reportRangeProgress, setReportRangeProgress] =
@@ -948,7 +981,11 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
   const bookmarks = useMushafBookmarks();
   const studentProfiles = useStudentProfiles();
   const activeTeachingStudent = useActiveTeachingStudent();
-  const { role: academyRole, academyStudents } = useFirebaseAuth();
+  const { role: academyRole, identity, academyStudents, academyReports } = useFirebaseAuth();
+  const effectiveMushafStudentId =
+    academyRole === 'student'
+      ? identity?.studentProfile?.id || ''
+      : activeTeachingStudent?.id || '';
   const allowReportSending = academyRole !== 'student' && (canSendToReport ?? true);
   const [isBookmarksOpen, setIsBookmarksOpen] = useState(false);
   const [bookmarkNoteInput, setBookmarkNoteInput] = useState('');
@@ -1188,6 +1225,9 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
     };
     const DEFAULT_THEME_COLOR = '#003BE0';
     const metaTheme = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+    const metaAppleBar = document.querySelector<HTMLMetaElement>(
+      'meta[name="apple-mobile-web-app-status-bar-style"]'
+    );
     const mq = window.matchMedia(
       '(max-width: 640px), (orientation: landscape) and (max-height: 540px) and (max-width: 1024px)'
     );
@@ -1197,8 +1237,11 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
       if (metaTheme) {
         metaTheme.setAttribute('content', nextColor);
       }
-      document.documentElement.style.colorScheme =
-        mq.matches && mushafPaperTheme === 'night' ? 'dark' : 'light';
+      const isNightMobile = mq.matches && mushafPaperTheme === 'night';
+      if (metaAppleBar) {
+        metaAppleBar.setAttribute('content', isNightMobile ? 'black-translucent' : 'default');
+      }
+      document.documentElement.style.colorScheme = isNightMobile ? 'dark' : 'light';
     };
 
     applyThemeColor();
@@ -1207,6 +1250,9 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
       mq.removeEventListener('change', applyThemeColor);
       if (metaTheme) {
         metaTheme.setAttribute('content', DEFAULT_THEME_COLOR);
+      }
+      if (metaAppleBar) {
+        metaAppleBar.setAttribute('content', 'default');
       }
       document.documentElement.style.colorScheme = 'light';
     };
@@ -1571,7 +1617,7 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
 
   const uniformPageFontSize =
     uniformFontState &&
-    uniformFontState.pageNum === clampedMushafPage &&
+    uniformFontState.zoomKey === currentZoomKey &&
     uniformFontState.isolateSurahId === exportIsolateSurahId
       ? uniformFontState.size
       : null;
@@ -1675,6 +1721,16 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
       const nextW = Math.round(bodyEl.clientWidth);
       const nextH = Math.round(bodyEl.clientHeight);
       if (nextW <= 0 || (nextW === lastW && nextH === lastH)) return;
+      // On iOS Safari, focusing an input inside Search/Index/Report opens the software
+      // keyboard and can briefly alter viewport height; ignore height-only shifts while typing
+      // so the Mushaf page behind the modal never reflows or jumps.
+      const activeTag = document.activeElement?.tagName;
+      if (
+        nextW === lastW &&
+        (activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT')
+      ) {
+        return;
+      }
       lastW = nextW;
       lastH = nextH;
       if (rafId) cancelAnimationFrame(rafId);
@@ -2110,10 +2166,22 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
     );
   }, [pageAyahList]);
 
-  const currentPageBookmark = useMemo(
-    () => bookmarks.find((bm) => bm.pageNum === clampedMushafPage),
-    [bookmarks, clampedMushafPage]
-  );
+  const currentPageBookmark = useMemo(() => {
+    const activeId = effectiveMushafStudentId;
+    const activeName = activeTeachingStudent?.name?.trim() || '';
+    if (activeId) {
+      return (
+        bookmarks.find(
+          (bm) =>
+            bm.pageNum === clampedMushafPage &&
+            (bm.studentId
+              ? bm.studentId === activeId
+              : activeName !== '' && (bm.studentName || '').trim() === activeName)
+        ) ?? null
+      );
+    }
+    return bookmarks.find((bm) => bm.pageNum === clampedMushafPage) ?? null;
+  }, [bookmarks, clampedMushafPage, effectiveMushafStudentId, activeTeachingStudent?.name]);
 
   const savedStudentNames = useMemo(() => {
     const set = new Set<string>();
@@ -2128,8 +2196,54 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
 
   const filteredBookmarks = useMemo(() => {
     if (bookmarkStudentFilter === 'all') return bookmarks;
-    return bookmarks.filter((bm) => (bm.studentName || '').trim() === bookmarkStudentFilter);
-  }, [bookmarks, bookmarkStudentFilter]);
+    return bookmarks.filter((bm) => {
+      if (
+        effectiveMushafStudentId &&
+        activeTeachingStudent?.name &&
+        bookmarkStudentFilter === activeTeachingStudent.name &&
+        bm.studentId
+      ) {
+        return bm.studentId === effectiveMushafStudentId;
+      }
+      return (bm.studentName || '').trim() === bookmarkStudentFilter;
+    });
+  }, [bookmarks, bookmarkStudentFilter, effectiveMushafStudentId, activeTeachingStudent?.name]);
+
+  const cloudFlaggedAyahMap = useMemo(() => {
+    const map = new Map<string, { label: string; count: number }>();
+    if (!effectiveMushafStudentId || !academyReports || academyReports.length === 0) {
+      return map;
+    }
+    const categoryLabel = (cat: string) =>
+      cat === 'memorization' ? 'تثبيت حفظ' : cat === 'tajweed' ? 'تجويد' : 'تلاوة';
+    for (const rep of academyReports) {
+      if (rep.studentId !== effectiveMushafStudentId) continue;
+      for (const m of rep.mistakesMeta || []) {
+        if (typeof m.surahId !== 'number' || typeof m.ayahNum !== 'number') continue;
+        const start = Math.max(1, m.ayahNum);
+        const end =
+          m.endAyahNum && m.endAyahNum > start && m.endAyahNum - start < 20
+            ? m.endAyahNum
+            : start;
+        const detail = m.note?.trim()
+          ? `${categoryLabel(m.category)}: ${m.note.trim()}`
+          : categoryLabel(m.category);
+        for (let ayah = start; ayah <= end; ayah++) {
+          const key = `${m.surahId}:${ayah}`;
+          const existing = map.get(key);
+          if (!existing) {
+            map.set(key, { label: detail, count: 1 });
+          } else {
+            map.set(key, {
+              label: `${existing.label} · ${detail}`.slice(0, 140),
+              count: existing.count + 1,
+            });
+          }
+        }
+      }
+    }
+    return map;
+  }, [academyReports, effectiveMushafStudentId]);
 
   const surahTotalTargets = useMemo(() => {
     if (!hasPractice) return 0;
@@ -2170,19 +2284,20 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
 
   const scrollToMushafTop = useCallback(() => {
     if (typeof window === 'undefined') return;
-    window.requestAnimationFrame(() => {
-      const prefersReduced =
-        typeof window.matchMedia === 'function' &&
-        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      if (variant === 'standalone') {
-        window.scrollTo({ top: 0, behavior: prefersReduced ? 'auto' : 'smooth' });
-        return;
+    if (variant === 'standalone') {
+      if (window.scrollY > 12) {
+        window.scrollTo({ top: 0, behavior: 'auto' });
       }
+      return;
+    }
+    window.requestAnimationFrame(() => {
       const targetEl = hudSlotRef.current || pageBodyRef.current;
       if (!targetEl) return;
       const rect = targetEl.getBoundingClientRect();
-      const topTarget = Math.max(0, window.scrollY + rect.top - 12);
-      window.scrollTo({ top: topTarget, behavior: prefersReduced ? 'auto' : 'smooth' });
+      if (rect.top < 0 || rect.top > window.innerHeight * 0.45) {
+        const topTarget = Math.max(0, window.scrollY + rect.top - 12);
+        window.scrollTo({ top: topTarget, behavior: 'auto' });
+      }
     });
   }, [variant]);
 
@@ -2220,25 +2335,26 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
     setRevealedAyahKeys({});
   };
 
-  const triggerTurnEffect = useCallback((dir: 'next' | 'prev') => {
-    turnSeqRef.current += 1;
-    setPageTurn({ dir, seq: turnSeqRef.current });
+  const triggerTurnEffect = useCallback((_dir: 'next' | 'prev') => {
+    // Keep page transitions completely stationary (zero horizontal shift or opacity blink)
+    setPageTurn(null);
   }, []);
 
   useEffect(() => {
-    if (!pageTurn) return;
-    const timer = window.setTimeout(() => {
-      setPageTurn((prev) => (prev && prev.seq === pageTurn.seq ? null : prev));
-    }, 220);
-    return () => window.clearTimeout(timer);
-  }, [pageTurn]);
+    if (activeAnnotationTool !== 'cursor') {
+      mobileSwipeStartRef.current = null;
+      if (longPressTimerRef.current !== null) {
+        window.clearTimeout(longPressTimerRef.current);
+        longPressTimerRef.current = null;
+      }
+      longPressOriginRef.current = null;
+    }
+  }, [activeAnnotationTool]);
 
   const handleStepMushafPage = (delta: number) => {
     const target = Math.max(1, Math.min(TOTAL_MUSHAF_PAGES, clampedMushafPage + delta));
     if (target === clampedMushafPage) return;
     handleJumpToPage(target);
-    triggerTurnEffect(delta > 0 ? 'next' : 'prev');
-    scrollToMushafTop();
   };
 
   useEffect(() => {
@@ -2260,15 +2376,11 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
         e.preventDefault();
         if (clampedMushafPage < TOTAL_MUSHAF_PAGES) {
           handleJumpToPage(clampedMushafPage + 1);
-          triggerTurnEffect('next');
-          scrollToMushafTop();
         }
       } else if (e.key === 'ArrowRight') {
         e.preventDefault();
         if (clampedMushafPage > 1) {
           handleJumpToPage(clampedMushafPage - 1);
-          triggerTurnEffect('prev');
-          scrollToMushafTop();
         }
       }
     };
@@ -3299,23 +3411,30 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
       ayahNum: number,
       contextModeOverride?: ReportAyahContextMode
     ): Promise<'added' | 'updated' | null> => {
+      if (isCapturingReportAyah) return null;
       const bodyEl = pageBodyRef.current;
       const borderInnerEl = bodyEl?.closest<HTMLElement>('.mushaf-page-border-inner') ?? null;
-      if (!bodyEl || !borderInnerEl || isCapturingReportAyah) return null;
 
       setIsCapturingReportAyah(true);
       try {
+        if (activeTeachingStudent?.id && sessionReportDraft.studentId !== activeTeachingStudent.id) {
+          switchDraftToStudent(activeTeachingStudent.id, activeTeachingStudent.name);
+        }
+
         const effectiveContextMode = contextModeOverride ?? ayahContextMode;
         const pageNum = Math.max(1, Math.min(TOTAL_MUSHAF_PAGES, currentMushafPage));
         const surfaceId = `mushaf:page:${pageNum}`;
         const strokes = getSurfaceStrokes(surfaceId);
         const bgHex = getReportPaperBgHex(mushafPaperTheme);
-        const liveSheetEl = bodyEl.closest<HTMLElement>('.mushaf-page-sheet') ?? borderInnerEl;
+        const liveSheetEl =
+          bodyEl?.closest<HTMLElement>('.mushaf-page-sheet') ?? borderInnerEl;
         const surahMeta =
           surahMetaMap.get(surahId) ?? mushafSurahs.find((s) => s.id === surahId);
         const surahName = surahMeta?.name ?? '';
         const totalAyatInSurah = surahMeta?.totalAyat;
         const extracted = extractAyahTextFromDataset(mushafDataset, surahId, ayahNum);
+        const safeAyahText =
+          extracted.text || `سورة ${surahName} — آية ${toArabicDigits(ayahNum)}`;
 
         const wantPrev =
           effectiveContextMode === 'before_only' || effectiveContextMode === 'before_and_after';
@@ -3335,20 +3454,34 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
           ? extractAyahTextFromDataset(mushafDataset, surahId, nextAyahNum).text
           : undefined;
 
-        const visual = await captureMushafAyahVisual({
-          pageBorderInnerEl: borderInnerEl,
-          pageBodyEl: bodyEl,
-          surahId,
-          ayahNum,
-          strokes,
-          backgroundHex: bgHex,
-          contextMode: effectiveContextMode,
-          totalAyatInSurah,
-        });
+        let visual: Awaited<ReturnType<typeof captureMushafAyahVisual>> | null = null;
+        let usedTextFallback = false;
+
+        if (bodyEl && borderInnerEl) {
+          try {
+            visual = await captureMushafAyahVisual({
+              pageBorderInnerEl: borderInnerEl,
+              pageBodyEl: bodyEl,
+              surahId,
+              ayahNum,
+              strokes,
+              backgroundHex: bgHex,
+              contextMode: effectiveContextMode,
+              totalAyatInSurah,
+            });
+          } catch (captureErr) {
+            console.warn('[MushafProgram] Visual capture failed, saving text-only:', captureErr);
+            visual = null;
+          }
+        }
+
+        if (!visual || !visual.imageDataUrl) {
+          usedTextFallback = true;
+        }
 
         let prevPageNum: number | undefined;
         let prevImageDataUrl: string | undefined;
-        if (prevAyahNum && !visual.hasPrevInImage) {
+        if (!usedTextFallback && visual && bodyEl && liveSheetEl && prevAyahNum && !visual.hasPrevInImage) {
           const resolvedPrevPage = resolveAdjacentAyahPageNum(
             mushafDataset,
             surahId,
@@ -3365,13 +3498,13 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
               bodyEl,
               pageNum,
               bgHex
-            );
+            ).catch(() => undefined);
           }
         }
 
         let nextPageNum: number | undefined;
         let nextImageDataUrl: string | undefined;
-        if (nextAyahNum && !visual.hasNextInImage) {
+        if (!usedTextFallback && visual && bodyEl && liveSheetEl && nextAyahNum && !visual.hasNextInImage) {
           const resolvedNextPage = resolveAdjacentAyahPageNum(
             mushafDataset,
             surahId,
@@ -3388,7 +3521,7 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
               bodyEl,
               pageNum,
               bgHex
-            );
+            ).catch(() => undefined);
           }
         }
 
@@ -3397,32 +3530,56 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
           surahName,
           ayahNum,
           pageNum,
-          ayahText: extracted.text,
+          ayahText: safeAyahText,
           contextMode: effectiveContextMode,
           prevAyahNum,
           prevPageNum,
           prevAyahText,
-          prevInImage: visual.hasPrevInImage,
+          prevInImage: visual?.hasPrevInImage ?? false,
           prevImageDataUrl,
           nextAyahNum,
           nextPageNum,
           nextAyahText,
-          nextInImage: visual.hasNextInImage,
+          nextInImage: visual?.hasNextInImage ?? false,
           nextImageDataUrl,
-          imageDataUrl: visual.imageDataUrl,
-          imageAspectRatio: visual.imageAspectRatio,
+          imageDataUrl: visual?.imageDataUrl ?? '',
+          imageAspectRatio: visual?.imageAspectRatio ?? 4,
         });
+
+        const studentLabel =
+          activeTeachingStudent?.name || sessionReportDraft.studentName.trim() || 'الطالب';
+        if (usedTextFallback) {
+          showReportToast(
+            'warning',
+            `تم حفظ الآية نصياً في تقرير ${studentLabel} (تعذّر التقاط الصورة)`,
+            Boolean(onOpenReports)
+          );
+        } else if (action === 'updated') {
+          showReportToast(
+            'success',
+            `تم تحديث الآية في تقرير ${studentLabel}`,
+            Boolean(onOpenReports)
+          );
+        } else {
+          showReportToast(
+            'success',
+            `تمت إضافة الآية لتقرير ${studentLabel}`,
+            Boolean(onOpenReports)
+          );
+        }
 
         onPlayChime?.(true);
         return action;
       } catch (err) {
         console.error('[MushafProgram] Failed to capture Ayah for report:', err);
+        showReportToast('error', 'تعذّر إرسال الآية إلى التقرير، حاول مرة أخرى.');
         return null;
       } finally {
         setIsCapturingReportAyah(false);
       }
     },
     [
+      activeTeachingStudent,
       ayahContextMode,
       captureAdjacentContextSlice,
       currentMushafPage,
@@ -3431,7 +3588,11 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
       mushafDataset,
       mushafPaperTheme,
       mushafSurahs,
+      onOpenReports,
       onPlayChime,
+      sessionReportDraft.studentId,
+      sessionReportDraft.studentName,
+      showReportToast,
       surahMetaMap,
     ]
   );
@@ -3529,9 +3690,9 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
 
   const handleCaptureRangeToReport = useCallback(
     async (req: ReportRangeSendRequest): Promise<'added' | 'updated' | null> => {
+      if (isCapturingReportAyah || !mushafDataset) return null;
       const bodyEl = pageBodyRef.current;
       const borderInnerEl = bodyEl?.closest<HTMLElement>('.mushaf-page-border-inner') ?? null;
-      if (!bodyEl || !borderInnerEl || isCapturingReportAyah || !mushafDataset) return null;
 
       const surahMeta =
         surahMetaMap.get(req.surahId) ?? mushafSurahs.find((s) => s.id === req.surahId);
@@ -3542,12 +3703,15 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
       const isFullSurah = req.isFullSurah || (minAyah === 1 && maxAyah === totalAyat && totalAyat > 1);
 
       const allPages = findMushafPagesForAyahRange(mushafDataset, req.surahId, minAyah, maxAyah);
-      if (allPages.length === 0) return null;
+      if (allPages.length === 0) {
+        showReportToast('error', 'تعذّر تحديد صفحات المقطع المطلوب.');
+        return null;
+      }
 
       const pagesToCapture = allPages.slice(0, MAX_REPORT_VISUAL_PAGES);
       const livePageNum = Math.max(1, Math.min(TOTAL_MUSHAF_PAGES, currentMushafPage));
       const bgHex = getReportPaperBgHex(mushafPaperTheme);
-      const liveSheetEl = bodyEl.closest<HTMLElement>('.mushaf-page-sheet') ?? borderInnerEl;
+      const liveSheetEl = bodyEl?.closest<HTMLElement>('.mushaf-page-sheet') ?? borderInnerEl;
       const includeSurahHeader = isFullSurah || minAyah === 1;
       const useCompact = pagesToCapture.length > 1 || maxAyah - minAyah >= 3;
 
@@ -3555,64 +3719,79 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
       setReportRangeProgress({ current: 1, total: pagesToCapture.length });
 
       try {
+        if (activeTeachingStudent?.id && sessionReportDraft.studentId !== activeTeachingStudent.id) {
+          switchDraftToStudent(activeTeachingStudent.id, activeTeachingStudent.name);
+        }
+
         const capturedSlices: Array<{
           pageNum: number;
           imageDataUrl: string;
           imageAspectRatio: number;
         }> = [];
 
-        for (let i = 0; i < pagesToCapture.length; i++) {
-          const targetPage = pagesToCapture[i];
-          setReportRangeProgress({ current: i + 1, total: pagesToCapture.length });
+        if (bodyEl && borderInnerEl && liveSheetEl) {
+          for (let i = 0; i < pagesToCapture.length; i++) {
+            const targetPage = pagesToCapture[i];
+            setReportRangeProgress({ current: i + 1, total: pagesToCapture.length });
 
-          let slice: { imageDataUrl: string; imageAspectRatio: number } | null = null;
-          if (targetPage === livePageNum) {
-            const liveStrokes = getSurfaceStrokes(`mushaf:page:${livePageNum}`);
-            slice = await captureMushafAyahRangeVisual({
-              pageBorderInnerEl: borderInnerEl,
-              pageBodyEl: bodyEl,
-              surahId: req.surahId,
-              startAyahNum: minAyah,
-              endAyahNum: maxAyah,
-              strokes: liveStrokes,
-              backgroundHex: bgHex,
-              includeSurahHeader,
-              compactJpeg: useCompact,
-            });
-          } else {
-            slice = await captureOffscreenRangeSlice(
-              targetPage,
-              req.surahId,
-              minAyah,
-              maxAyah,
-              includeSurahHeader,
-              liveSheetEl,
-              bodyEl,
-              livePageNum,
-              bgHex
-            );
-          }
+            let slice: { imageDataUrl: string; imageAspectRatio: number } | null = null;
+            try {
+              if (targetPage === livePageNum) {
+                const liveStrokes = getSurfaceStrokes(`mushaf:page:${livePageNum}`);
+                slice = await captureMushafAyahRangeVisual({
+                  pageBorderInnerEl: borderInnerEl,
+                  pageBodyEl: bodyEl,
+                  surahId: req.surahId,
+                  startAyahNum: minAyah,
+                  endAyahNum: maxAyah,
+                  strokes: liveStrokes,
+                  backgroundHex: bgHex,
+                  includeSurahHeader,
+                  compactJpeg: useCompact,
+                });
+              } else {
+                slice = await captureOffscreenRangeSlice(
+                  targetPage,
+                  req.surahId,
+                  minAyah,
+                  maxAyah,
+                  includeSurahHeader,
+                  liveSheetEl,
+                  bodyEl,
+                  livePageNum,
+                  bgHex
+                );
+              }
+            } catch (sliceErr) {
+              console.warn('[MushafProgram] Range slice capture failed:', sliceErr);
+              slice = null;
+            }
 
-          if (slice) {
-            capturedSlices.push({
-              pageNum: targetPage,
-              imageDataUrl: slice.imageDataUrl,
-              imageAspectRatio: slice.imageAspectRatio,
-            });
+            if (slice && slice.imageDataUrl) {
+              capturedSlices.push({
+                pageNum: targetPage,
+                imageDataUrl: slice.imageDataUrl,
+                imageAspectRatio: slice.imageAspectRatio,
+              });
+            }
           }
         }
 
-        if (capturedSlices.length === 0) return null;
-
+        const usedTextFallback = capturedSlices.length === 0;
         const firstExtracted = extractAyahTextFromDataset(mushafDataset, req.surahId, minAyah).text;
         const lastExtracted =
           maxAyah > minAyah
             ? extractAyahTextFromDataset(mushafDataset, req.surahId, maxAyah).text
             : '';
-        const combinedText =
+        const rawCombinedText =
           maxAyah > minAyah && lastExtracted
             ? `${firstExtracted} … ${lastExtracted}`.slice(0, 1100)
             : firstExtracted;
+        const combinedText =
+          rawCombinedText ||
+          (isFullSurah
+            ? `سورة ${surahName} كاملة`
+            : `سورة ${surahName} (${toArabicDigits(minAyah)}–${toArabicDigits(maxAyah)})`);
 
         const primarySlice = capturedSlices[0];
         const extraSlices: CapturedMistakePageSlice[] = capturedSlices.slice(1).map((s) => ({
@@ -3633,17 +3812,40 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
           visualPagesTruncated: allPages.length > pagesToCapture.length ? true : undefined,
           ayahText: combinedText,
           contextMode: 'target_only',
-          imageDataUrl: primarySlice.imageDataUrl,
-          imageAspectRatio: primarySlice.imageAspectRatio,
+          imageDataUrl: primarySlice?.imageDataUrl ?? '',
+          imageAspectRatio: primarySlice?.imageAspectRatio ?? 4,
           extraSlices: extraSlices.length > 0 ? extraSlices : undefined,
           category: req.category,
           note: req.note,
         });
 
+        const studentLabel =
+          activeTeachingStudent?.name || sessionReportDraft.studentName.trim() || 'الطالب';
+        if (usedTextFallback) {
+          showReportToast(
+            'warning',
+            `تم حفظ المقطع نصياً في تقرير ${studentLabel} (تعذّر التقاط الصورة)`,
+            Boolean(onOpenReports)
+          );
+        } else if (action === 'updated') {
+          showReportToast(
+            'success',
+            `تم تحديث المقطع في تقرير ${studentLabel}`,
+            Boolean(onOpenReports)
+          );
+        } else {
+          showReportToast(
+            'success',
+            `تمت إضافة المقطع لتقرير ${studentLabel}`,
+            Boolean(onOpenReports)
+          );
+        }
+
         onPlayChime?.(true);
         return action;
       } catch (err) {
         console.error('[MushafProgram] Failed to capture range/surah for report:', err);
+        showReportToast('error', 'تعذّر إرسال المقطع إلى التقرير، حاول مرة أخرى.');
         return null;
       } finally {
         setIsCapturingReportAyah(false);
@@ -3651,6 +3853,7 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
       }
     },
     [
+      activeTeachingStudent,
       captureOffscreenRangeSlice,
       currentMushafPage,
       getSurfaceStrokes,
@@ -3658,7 +3861,11 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
       mushafDataset,
       mushafPaperTheme,
       mushafSurahs,
+      onOpenReports,
       onPlayChime,
+      sessionReportDraft.studentId,
+      sessionReportDraft.studentName,
+      showReportToast,
       surahMetaMap,
     ]
   );
@@ -5202,6 +5409,34 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
   }, [audioTarget, audioAutoFollow, renderAyahOverlayBands]);
 
   useLayoutEffect(() => {
+    const bodyEl = pageBodyRef.current;
+    if (!bodyEl) return;
+    const prevMarked = bodyEl.querySelectorAll<HTMLElement>('.ayah-num.has-cloud-mistake');
+    prevMarked.forEach((node) => {
+      node.classList.remove('has-cloud-mistake');
+      node.removeAttribute('data-mistake-note');
+      if (node.getAttribute('data-cloud-mistake-title') === '1') {
+        node.removeAttribute('title');
+        node.removeAttribute('data-cloud-mistake-title');
+      }
+    });
+    if (cloudFlaggedAyahMap.size === 0) return;
+    const rosettes = bodyEl.querySelectorAll<HTMLElement>('.ayah-num[data-ayah-key]');
+    rosettes.forEach((node) => {
+      const key = node.getAttribute('data-ayah-key');
+      if (!key) return;
+      const meta = cloudFlaggedAyahMap.get(key);
+      if (!meta) return;
+      node.classList.add('has-cloud-mistake');
+      node.setAttribute('data-mistake-note', meta.label);
+      if (!node.getAttribute('title')) {
+        node.setAttribute('title', `ملاحظة مسجّلة (${meta.label})`);
+        node.setAttribute('data-cloud-mistake-title', '1');
+      }
+    });
+  }, [cloudFlaggedAyahMap, clampedMushafPage, fontsReadyTick, activeSinglePageData]);
+
+  useLayoutEffect(() => {
     syncPlayingAyahLayer();
     const bodyEl = pageBodyRef.current;
     if (!bodyEl || !audioTarget || !audioAutoFollow) return;
@@ -5410,21 +5645,23 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
       ayahNum: primaryFocusedAyahMeta?.ayahNum,
       focusedKeys: isFocusMode && focusedAyahKeys.length > 0 ? [...focusedAyahKeys] : undefined,
       label: customLabel || defaultLabel,
-      studentName: studentName || undefined,
+      studentId: effectiveMushafStudentId || undefined,
+      studentName: studentName || activeTeachingStudent?.name || undefined,
       kind: bookmarkKindInput,
       createdAt: Date.now(),
     };
     addOrUpdateMushafBookmark(newBm);
     // Sync Mushaf checkpoint directly to the student's cloud academy profile (for teacher/admin)
-    if ((academyRole === 'admin' || academyRole === 'teacher') && studentName) {
+    if ((academyRole === 'admin' || academyRole === 'teacher') && (effectiveMushafStudentId || studentName)) {
       const cleanName = studentName.replace(/\s+/g, ' ');
       const matched =
         (activeTeachingStudent &&
-          activeTeachingStudent.name.trim().replace(/\s+/g, ' ') === cleanName &&
           academyStudents.find((s) => s.id === activeTeachingStudent.id && s.status === 'active')) ||
-        academyStudents.find(
-          (s) => s.status === 'active' && s.name.trim().replace(/\s+/g, ' ') === cleanName
-        );
+        (cleanName
+          ? academyStudents.find(
+              (s) => s.status === 'active' && s.name.trim().replace(/\s+/g, ' ') === cleanName
+            )
+          : undefined);
       if (matched) {
         const surahId = primaryFocusedAyahMeta?.surahId || currentSurahEntry.id;
         const ayahNum = primaryFocusedAyahMeta?.ayahNum;
@@ -5628,7 +5865,7 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
               mobileToolsOpen ? 'is-mobile-tools-open' : ''
             }`
           : ''
-      }`}
+      } ${activeAnnotationTool !== 'cursor' ? 'is-annotation-active' : ''}`}
       id="sub-surah"
       data-variant={variant}
       data-mushaf-theme={mushafPaperTheme}
@@ -5639,12 +5876,27 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
         if (isStandalone) {
           mobileTapSuppressedRef.current = false;
         }
-        if (e.touches.length !== 1 || isFocusLensOpen || mobileToolsOpen) {
+        if (
+          e.touches.length !== 1 ||
+          activeAnnotationTool !== 'cursor' ||
+          isFocusLensOpen ||
+          mobileToolsOpen ||
+          isSearchModalOpen ||
+          isIndexModalOpen ||
+          tafsirTarget !== null ||
+          audioModalTarget !== null ||
+          reportRangeModalTarget !== null ||
+          selectedAyahMenuTarget !== null
+        ) {
           mobileSwipeStartRef.current = null;
           return;
         }
         const target = e.target as HTMLElement | null;
-        if (target?.closest('button, a, input, select, [data-annotation-ui="true"]')) {
+        if (
+          target?.closest(
+            'button, a, input, select, canvas, .annotation-surface, [data-annotation-ui="true"]'
+          )
+        ) {
           mobileSwipeStartRef.current = null;
           return;
         }
@@ -5690,6 +5942,11 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
         }
       }}
       onTouchMove={(e) => {
+        if (activeAnnotationTool !== 'cursor') {
+          mobileSwipeStartRef.current = null;
+          cancelAyahLongPress();
+          return;
+        }
         const origin = longPressOriginRef.current;
         if (!origin || e.touches.length !== 1) return;
         const dx = e.touches[0].clientX - origin.x;
@@ -5704,9 +5961,22 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
       }}
       onTouchEnd={(e) => {
         cancelAyahLongPress();
-        if (!isStandalone) return;
         const start = mobileSwipeStartRef.current;
         mobileSwipeStartRef.current = null;
+        if (
+          !isStandalone ||
+          activeAnnotationTool !== 'cursor' ||
+          isFocusLensOpen ||
+          mobileToolsOpen ||
+          isSearchModalOpen ||
+          isIndexModalOpen ||
+          tafsirTarget !== null ||
+          audioModalTarget !== null ||
+          reportRangeModalTarget !== null ||
+          selectedAyahMenuTarget !== null
+        ) {
+          return;
+        }
         if (!start || e.changedTouches.length !== 1) return;
         const dx = e.changedTouches[0].clientX - start.x;
         const dy = e.changedTouches[0].clientY - start.y;
@@ -6884,6 +7154,7 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
                   isStandalone
                     ? (e) => {
                         if (!isMobileMushafViewport()) return;
+                        if (activeAnnotationTool !== 'cursor') return;
                         if (mobileTapSuppressedRef.current) {
                           mobileTapSuppressedRef.current = false;
                           return;
@@ -6894,6 +7165,7 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
                           isIndexModalOpen ||
                           tafsirTarget !== null ||
                           audioModalTarget !== null ||
+                          reportRangeModalTarget !== null ||
                           selectedAyahMenuTarget !== null ||
                           Date.now() - ayahMenuDismissedAtRef.current < 350
                         ) {
@@ -8034,6 +8306,43 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
           onJumpToLocation={handleJumpWithHighlight}
         />
       )}
+      {isActive &&
+        reportToast &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            key={reportToast.id}
+            role="status"
+            aria-live="polite"
+            dir="rtl"
+            data-mushaf-theme={mushafPaperTheme}
+            data-annotation-ui="true"
+            className={`mushaf-report-toast is-${reportToast.kind}`}
+          >
+            <span className="mushaf-report-toast-text">{reportToast.message}</span>
+            {reportToast.showOpenReport && onOpenReports && (
+              <button
+                type="button"
+                className="mushaf-report-toast-action"
+                onClick={() => {
+                  setReportToast(null);
+                  onOpenReports();
+                }}
+              >
+                فتح التقرير
+              </button>
+            )}
+            <button
+              type="button"
+              className="mushaf-report-toast-close"
+              aria-label="إغلاق التنبيه"
+              onClick={() => setReportToast(null)}
+            >
+              ×
+            </button>
+          </div>,
+          document.body
+        )}
       {isStandalone &&
         isActive &&
         typeof document !== 'undefined' &&

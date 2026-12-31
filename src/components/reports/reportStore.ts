@@ -82,6 +82,7 @@ export interface SurahProgressEntry {
 
 export interface SessionReportData {
   id: string;
+  studentId?: string;
   studentName: string;
   teacherName: string;
   academyTitle: string;
@@ -190,9 +191,11 @@ export const QUICK_MISTAKE_NOTES: readonly string[] = [
 ];
 
 const DRAFT_STORAGE_KEY = 'safara_session_report_draft_v1';
+const DRAFTS_BY_STUDENT_STORAGE_KEY = 'haqq_report_drafts_by_student_v1';
 const HISTORY_STORAGE_KEY = 'safara_session_report_history_v1';
 const CONTEXT_MODE_STORAGE_KEY = 'safara_report_ayah_context_mode_v1';
 const MAX_HISTORY_ITEMS = 24;
+const MAX_STUDENT_DRAFTS = 12;
 const MAX_WHITEBOARD_ATTACHMENTS = 4;
 
 function normalizeContextMode(raw: unknown): ReportAyahContextMode {
@@ -286,7 +289,8 @@ function normalizeStudentNameKey(name: string): string {
 export function createEmptySessionReport(preserveDefaultsFrom?: Partial<SessionReportData>): SessionReportData {
   return {
     id: makeReportId(),
-    studentName: '',
+    studentId: preserveDefaultsFrom?.studentId,
+    studentName: preserveDefaultsFrom?.studentName ?? '',
     teacherName: preserveDefaultsFrom?.teacherName ?? '',
     academyTitle: preserveDefaultsFrom?.academyTitle ?? 'أكاديمية حَقَّ تِلَاوَتِهِ',
     sessionDate: getTodayIsoDate(),
@@ -423,8 +427,7 @@ function normalizeDraft(raw: unknown): SessionReportData {
             typeof m === 'object' &&
             typeof m.surahId === 'number' &&
             typeof m.ayahNum === 'number' &&
-            typeof m.imageDataUrl === 'string' &&
-            m.imageDataUrl.length > 0
+            typeof m.imageDataUrl === 'string'
         )
         .map((m) => {
           const extraSlices: CapturedMistakePageSlice[] | undefined = Array.isArray(m.extraSlices)
@@ -520,6 +523,7 @@ function normalizeDraft(raw: unknown): SessionReportData {
 
   return {
     id: typeof r.id === 'string' && r.id ? r.id : base.id,
+    studentId: typeof r.studentId === 'string' && r.studentId.trim() ? r.studentId.trim() : undefined,
     studentName: typeof r.studentName === 'string' ? r.studentName : '',
     teacherName: typeof r.teacherName === 'string' ? r.teacherName : '',
     academyTitle: 'أكاديمية حَقَّ تِلَاوَتِهِ',
@@ -589,11 +593,64 @@ function loadInitialSnapshot(): ReportStoreSnapshot {
   };
 }
 
+function loadDraftsByStudentMap(): Record<string, SessionReportData> {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = window.localStorage.getItem(DRAFTS_BY_STUDENT_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return {};
+    const out: Record<string, SessionReportData> = {};
+    for (const [key, val] of Object.entries(parsed)) {
+      const cleanKey = key.trim();
+      if (!cleanKey) continue;
+      const norm = normalizeDraft(val);
+      norm.studentId = cleanKey;
+      out[cleanKey] = norm;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+let draftsByStudentId: Record<string, SessionReportData> = loadDraftsByStudentMap();
+
+function persistDraftsByStudentMap(): void {
+  if (typeof window === 'undefined') return;
+  const entries = Object.entries(draftsByStudentId)
+    .sort(([, a], [, b]) => (b.updatedAt || 0) - (a.updatedAt || 0))
+    .slice(0, MAX_STUDENT_DRAFTS);
+  draftsByStudentId = Object.fromEntries(entries);
+  try {
+    window.localStorage.setItem(DRAFTS_BY_STUDENT_STORAGE_KEY, JSON.stringify(draftsByStudentId));
+  } catch {
+    // Retry with fewer entries if storage quota is tight
+    try {
+      const trimmed = entries.slice(0, 4);
+      draftsByStudentId = Object.fromEntries(trimmed);
+      window.localStorage.setItem(DRAFTS_BY_STUDENT_STORAGE_KEY, JSON.stringify(draftsByStudentId));
+    } catch {
+      // Ignore quota overflow for per-student cache
+    }
+  }
+}
+
+function stashDraftForStudentIfReady(draft: SessionReportData): void {
+  const sid = draft.studentId?.trim();
+  if (!sid) return;
+  if (hasSubstantiveReportContent(draft)) {
+    draftsByStudentId[sid] = draft;
+    persistDraftsByStudentMap();
+  }
+}
+
 let storeSnapshot: ReportStoreSnapshot = loadInitialSnapshot();
 const listeners = new Set<() => void>();
 let jumpSeqCounter = 1;
 
 function persistDraftAndHistory(nextDraft: SessionReportData, nextHistory: SessionReportData[]): void {
+  stashDraftForStudentIfReady(nextDraft);
   if (typeof window === 'undefined') return;
   try {
     window.localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(nextDraft));
@@ -652,6 +709,73 @@ export function setReportAyahContextMode(mode: ReportAyahContextMode): void {
     ayahContextMode: normalized,
   };
   listeners.forEach((cb) => cb());
+}
+
+export function switchDraftToStudent(
+  studentId: string,
+  studentName: string,
+  teacherName?: string
+): SessionReportData {
+  const cleanId = studentId.trim();
+  const cleanName = normalizeStudentNameKey(studentName);
+  const current = storeSnapshot.draft;
+  const currentId = current.studentId?.trim() || '';
+  const currentName = normalizeStudentNameKey(current.studentName);
+
+  if (
+    cleanId &&
+    (currentId === cleanId || (!currentId && cleanName !== '' && currentName === cleanName))
+  ) {
+    if (currentId !== cleanId || currentName !== cleanName) {
+      const updated: SessionReportData = {
+        ...current,
+        studentId: cleanId,
+        studentName: cleanName || current.studentName,
+        teacherName: current.teacherName || teacherName?.trim() || '',
+        updatedAt: Date.now(),
+      };
+      commitSnapshot({
+        ...storeSnapshot,
+        draft: updated,
+      });
+      return updated;
+    }
+    return current;
+  }
+
+  let nextHistory = storeSnapshot.history;
+  if (hasSubstantiveReportContent(current)) {
+    if (currentId) {
+      draftsByStudentId[currentId] = current;
+      persistDraftsByStudentMap();
+    } else {
+      const filtered = nextHistory.filter((item) => item.id !== current.id);
+      nextHistory = [current, ...filtered].slice(0, MAX_HISTORY_ITEMS);
+    }
+  }
+
+  const stashed = cleanId ? draftsByStudentId[cleanId] : undefined;
+  const targetDraft: SessionReportData = stashed
+    ? {
+        ...stashed,
+        studentId: cleanId,
+        studentName: cleanName || stashed.studentName,
+        teacherName: stashed.teacherName || teacherName?.trim() || current.teacherName,
+        updatedAt: Date.now(),
+      }
+    : createEmptySessionReport({
+        studentId: cleanId || undefined,
+        studentName: cleanName,
+        teacherName: teacherName?.trim() || current.teacherName,
+        academyTitle: current.academyTitle,
+      });
+
+  commitSnapshot({
+    ...storeSnapshot,
+    draft: targetDraft,
+    history: nextHistory,
+  });
+  return targetDraft;
 }
 
 export function updateReportDraft(
@@ -976,7 +1100,7 @@ export function upsertCapturedAyahMistake(input: {
     },
   });
 
-  if (current.studentName.trim()) {
+  if (current.studentId || current.studentName.trim()) {
     const syncedMistake = groupedMistakes.find(
       (m) =>
         m.surahId === input.surahId &&
@@ -985,7 +1109,12 @@ export function upsertCapturedAyahMistake(input: {
         Boolean(m.isFullSurah) === Boolean(normalizedFullSurah)
     );
     if (syncedMistake) {
-      syncReportMistakeToStudent(current.studentName, syncedMistake, current.id);
+      syncReportMistakeToStudent(
+        current.studentName,
+        syncedMistake,
+        current.id,
+        current.studentId
+      );
     }
   }
 
@@ -1009,8 +1138,13 @@ export function updateCapturedMistake(
       updatedAt: Date.now(),
     },
   });
-  if (current.studentName.trim()) {
-    syncReportMistakeToStudent(current.studentName, nextMistakes[idx], current.id);
+  if (current.studentId || current.studentName.trim()) {
+    syncReportMistakeToStudent(
+      current.studentName,
+      nextMistakes[idx],
+      current.id,
+      current.studentId
+    );
   }
 }
 
@@ -1245,8 +1379,13 @@ export function saveCurrentReportToHistory(): { saved: boolean; message: string 
     draft: savedCopy,
     history: nextHistory,
   });
-  if (savedCopy.studentName.trim() && savedCopy.mistakes.length > 0) {
-    syncAllReportMistakesToStudent(savedCopy.studentName, savedCopy.mistakes, savedCopy.id);
+  if ((savedCopy.studentId || savedCopy.studentName.trim()) && savedCopy.mistakes.length > 0) {
+    syncAllReportMistakesToStudent(
+      savedCopy.studentName,
+      savedCopy.mistakes,
+      savedCopy.id,
+      savedCopy.studentId
+    );
   }
   return {
     saved: true,
@@ -1260,11 +1399,22 @@ export function archiveAndStartNewReport(): void {
   if (hasSubstantiveReportContent(current)) {
     const filtered = nextHistory.filter((item) => item.id !== current.id);
     nextHistory = [current, ...filtered].slice(0, MAX_HISTORY_ITEMS);
-    if (current.studentName.trim() && current.mistakes.length > 0) {
-      syncAllReportMistakesToStudent(current.studentName, current.mistakes, current.id);
+    if ((current.studentId || current.studentName.trim()) && current.mistakes.length > 0) {
+      syncAllReportMistakesToStudent(
+        current.studentName,
+        current.mistakes,
+        current.id,
+        current.studentId
+      );
     }
   }
+  if (current.studentId && draftsByStudentId[current.studentId]) {
+    delete draftsByStudentId[current.studentId];
+    persistDraftsByStudentMap();
+  }
   const freshDraft = createEmptySessionReport({
+    studentId: current.studentId,
+    studentName: current.studentName,
     teacherName: current.teacherName,
     academyTitle: current.academyTitle,
   });

@@ -3625,10 +3625,19 @@ export const ReportsProgram: React.FC<ReportsProgramProps> = ({
                                                 />
                                               </div>
                                             )}
-                                            <img
-                                              src={mistake.imageDataUrl}
-                                              alt={`سورة ${mistake.surahName} ${formatMistakeShortRef(mistake)}`}
-                                            />
+                                            {mistake.imageDataUrl ? (
+                                              <img
+                                                src={mistake.imageDataUrl}
+                                                alt={`سورة ${mistake.surahName} ${formatMistakeShortRef(mistake)}`}
+                                              />
+                                            ) : (
+                                              <div
+                                                dir="rtl"
+                                                className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-center font-serif text-lg leading-loose text-slate-900"
+                                              >
+                                                {mistake.ayahText || `سورة ${mistake.surahName} · ${formatMistakeShortRef(mistake)}`}
+                                              </div>
+                                            )}
                                             {mistake.extraSlices &&
                                               mistake.extraSlices.length > 0 &&
                                               mistake.extraSlices.map((slice, sliceIdx) => (

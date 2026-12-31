@@ -9074,15 +9074,14 @@ footer#main-footer {
   border-color: rgba(0, 71, 255, 0.48);
   background: linear-gradient(180deg, #FFFFFF 0%, #E6EFFF 100%);
   color: #002294;
-  transform: translateY(-2px) scale(1.03);
   box-shadow:
-    0 12px 24px -6px rgba(0, 50, 196, 0.28),
-    0 0 0 3px rgba(59, 130, 246, 0.1),
+    0 10px 22px -6px rgba(0, 50, 196, 0.24),
+    0 0 0 2px rgba(59, 130, 246, 0.1),
     inset 0 1px 0 #FFFFFF;
 }
 
 :is(#panel-apply > #card-level3-apply > #sub-surah > #surah-frame, #mushaf-standalone-shell > #sub-surah) .mushaf-side-nav-btn:active:not(:disabled) {
-  transform: translateY(0) scale(0.97);
+  opacity: 0.86;
 }
 
 :is(#panel-apply > #card-level3-apply > #sub-surah > #surah-frame, #mushaf-standalone-shell > #sub-surah) .mushaf-side-nav-btn:disabled {
@@ -9104,50 +9103,6 @@ footer#main-footer {
   overflow: visible;
 }
 
-@keyframes mushafTurnNextA {
-  0% {
-    opacity: 0.82;
-    transform: translate3d(-12px, 0, 0);
-  }
-  100% {
-    opacity: 1;
-    transform: translate3d(0, 0, 0);
-  }
-}
-
-@keyframes mushafTurnNextB {
-  0% {
-    opacity: 0.82;
-    transform: translate3d(-12px, 0, 0);
-  }
-  100% {
-    opacity: 1;
-    transform: translate3d(0, 0, 0);
-  }
-}
-
-@keyframes mushafTurnPrevA {
-  0% {
-    opacity: 0.82;
-    transform: translate3d(12px, 0, 0);
-  }
-  100% {
-    opacity: 1;
-    transform: translate3d(0, 0, 0);
-  }
-}
-
-@keyframes mushafTurnPrevB {
-  0% {
-    opacity: 0.82;
-    transform: translate3d(12px, 0, 0);
-  }
-  100% {
-    opacity: 1;
-    transform: translate3d(0, 0, 0);
-  }
-}
-
 :is(#panel-apply > #card-level3-apply > #sub-surah > #surah-frame, #mushaf-standalone-shell > #sub-surah) .mushaf-book-spread {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -9165,23 +9120,8 @@ footer#main-footer {
 }
 
 :is(#panel-apply > #card-level3-apply > #sub-surah > #surah-frame, #mushaf-standalone-shell > #sub-surah) .mushaf-book-spread[data-turn-dir] {
-  will-change: transform, opacity;
-}
-
-:is(#panel-apply > #card-level3-apply > #sub-surah > #surah-frame, #mushaf-standalone-shell > #sub-surah) .mushaf-book-spread[data-turn-dir="next"][data-turn-phase="a"] {
-  animation: mushafTurnNextA 0.19s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-:is(#panel-apply > #card-level3-apply > #sub-surah > #surah-frame, #mushaf-standalone-shell > #sub-surah) .mushaf-book-spread[data-turn-dir="next"][data-turn-phase="b"] {
-  animation: mushafTurnNextB 0.19s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-:is(#panel-apply > #card-level3-apply > #sub-surah > #surah-frame, #mushaf-standalone-shell > #sub-surah) .mushaf-book-spread[data-turn-dir="prev"][data-turn-phase="a"] {
-  animation: mushafTurnPrevA 0.19s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-:is(#panel-apply > #card-level3-apply > #sub-surah > #surah-frame, #mushaf-standalone-shell > #sub-surah) .mushaf-book-spread[data-turn-dir="prev"][data-turn-phase="b"] {
-  animation: mushafTurnPrevB 0.19s cubic-bezier(0.22, 1, 0.36, 1);
+  animation: none !important;
+  transform: none !important;
 }
 
 :is(#panel-apply > #card-level3-apply > #sub-surah > #surah-frame, #mushaf-standalone-shell > #sub-surah) .mushaf-book-spread.is-single-page {
@@ -9308,6 +9248,9 @@ footer#main-footer {
   gap: 0.8cqw;
   height: 3.4cqw;
   min-height: 0;
+  flex-shrink: 0;
+  overflow: hidden;
+  contain: layout style;
   padding-bottom: 0.45cqw;
   margin-bottom: 0.85cqw;
   border-bottom: 1px solid rgba(0, 50, 196, 0.16);
@@ -9326,6 +9269,7 @@ footer#main-footer {
 :is(#panel-apply > #card-level3-apply > #sub-surah > #surah-frame, #mushaf-standalone-shell > #sub-surah) .mushaf-page-header-surah {
   color: #0B1F5E;
   font-weight: 800;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -9336,6 +9280,7 @@ footer#main-footer {
   align-items: center;
   gap: 10px;
   flex-shrink: 0;
+  white-space: nowrap;
 }
 
 :is(#panel-apply > #card-level3-apply > #sub-surah > #surah-frame, #mushaf-standalone-shell > #sub-surah) .mushaf-page-bookmark-tag {
@@ -9352,6 +9297,7 @@ footer#main-footer {
   color: #0035D1;
   white-space: nowrap;
   flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
 }
 
 :is(#panel-apply > #card-level3-apply > #sub-surah > #surah-frame, #mushaf-standalone-shell > #sub-surah) .mushaf-page-body {
@@ -9843,7 +9789,6 @@ footer#main-footer {
   :is(#panel-apply > #card-level3-apply > #sub-surah > #surah-frame, #mushaf-standalone-shell > #sub-surah) .mushaf-page-sheet.is-focus-mode-active .mushaf-word.is-ayah-dimmed.is-teacher-interactive:hover {
     opacity: 0.92;
     z-index: 4;
-    transform: translateY(-1px);
     cursor: pointer;
   }
 
@@ -10130,6 +10075,9 @@ footer#main-footer {
   gap: 1cqw;
   height: 3.1cqw;
   min-height: 0;
+  flex-shrink: 0;
+  overflow: hidden;
+  contain: layout style;
   padding-top: 0.6cqw;
   margin-top: 0.85cqw;
   border-top: 1px solid rgba(0, 50, 196, 0.16);
@@ -11299,64 +11247,9 @@ body.is-reading-classroom .global-tape-hotspots-layer {
   border-color: rgba(0, 50, 196, 0.16);
 }
 
-@keyframes mushafStandaloneTurnNextA {
-  0% {
-    opacity: 0.72;
-    transform: translate3d(-12px, 0, 0);
-  }
-  100% {
-    opacity: 1;
-    transform: translate3d(0, 0, 0);
-  }
-}
-
-@keyframes mushafStandaloneTurnNextB {
-  0% {
-    opacity: 0.72;
-    transform: translate3d(-12px, 0, 0);
-  }
-  100% {
-    opacity: 1;
-    transform: translate3d(0, 0, 0);
-  }
-}
-
-@keyframes mushafStandaloneTurnPrevA {
-  0% {
-    opacity: 0.72;
-    transform: translate3d(12px, 0, 0);
-  }
-  100% {
-    opacity: 1;
-    transform: translate3d(0, 0, 0);
-  }
-}
-
-@keyframes mushafStandaloneTurnPrevB {
-  0% {
-    opacity: 0.72;
-    transform: translate3d(12px, 0, 0);
-  }
-  100% {
-    opacity: 1;
-    transform: translate3d(0, 0, 0);
-  }
-}
-
-#mushaf-standalone-shell > #sub-surah[data-variant="standalone"] .mushaf-book-spread[data-turn-dir="next"][data-turn-phase="a"] {
-  animation: mushafStandaloneTurnNextA 0.2s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-#mushaf-standalone-shell > #sub-surah[data-variant="standalone"] .mushaf-book-spread[data-turn-dir="next"][data-turn-phase="b"] {
-  animation: mushafStandaloneTurnNextB 0.2s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-#mushaf-standalone-shell > #sub-surah[data-variant="standalone"] .mushaf-book-spread[data-turn-dir="prev"][data-turn-phase="a"] {
-  animation: mushafStandaloneTurnPrevA 0.2s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-#mushaf-standalone-shell > #sub-surah[data-variant="standalone"] .mushaf-book-spread[data-turn-dir="prev"][data-turn-phase="b"] {
-  animation: mushafStandaloneTurnPrevB 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+#mushaf-standalone-shell > #sub-surah[data-variant="standalone"] .mushaf-book-spread[data-turn-dir] {
+  animation: none !important;
+  transform: none !important;
 }
 
 #mushaf-standalone-shell > #sub-surah[data-variant="standalone"] .mushaf-side-nav-btn {
@@ -29543,9 +29436,38 @@ textarea,
   overflow-y: auto;
 }
 
-.mushaf-search-card,
+.mushaf-search-card {
+  --search-bg: #FCFBF8;
+  --search-header-bg: #F8F4EA;
+  --search-surface: #FFFFFF;
+  --search-surface-hover: #F3F6FD;
+  --search-border: rgba(28, 36, 52, 0.11);
+  --search-input-border: rgba(30, 64, 175, 0.2);
+  --search-ink: #172136;
+  --search-snippet-ink: #1E293B;
+  --search-muted: #64748B;
+  --search-accent: #1E40AF;
+  --search-accent-soft: rgba(30, 64, 175, 0.1);
+  --search-accent-ring: rgba(30, 64, 175, 0.24);
+  --search-chip-bg: rgba(28, 36, 52, 0.055);
+  --search-chip-hover: rgba(30, 64, 175, 0.11);
+  --search-mark-bg: rgba(30, 64, 175, 0.14);
+  --search-mark-ink: #1E3A8A;
+  width: min(620px, 100%);
+  max-height: calc(100dvh - 76px);
+  display: flex;
+  flex-direction: column;
+  border-radius: 22px;
+  background: var(--search-bg);
+  border: 1px solid var(--search-border);
+  box-shadow: 0 24px 56px -14px rgba(11, 26, 58, 0.28);
+  font-family: var(--font-body);
+  color: var(--search-ink);
+  overflow: hidden;
+}
+
 .mushaf-index-card {
-  width: min(600px, 100%);
+  width: min(860px, 100%);
   max-height: calc(100dvh - 76px);
   display: flex;
   flex-direction: column;
@@ -29557,11 +29479,21 @@ textarea,
   overflow: hidden;
 }
 
-.mushaf-index-card {
-  width: min(860px, 100%);
+.mushaf-search-sheet-handle-row {
+  display: none;
 }
 
-.mushaf-search-header,
+.mushaf-search-header {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--search-border);
+  background: var(--search-header-bg);
+}
+
 .mushaf-index-header {
   flex-shrink: 0;
   display: flex;
@@ -29577,16 +29509,22 @@ textarea,
   flex: 1 1 auto;
   display: flex;
   align-items: center;
-  gap: 8px;
-  height: 42px;
-  padding: 0 12px;
-  border-radius: 12px;
-  border: 1.5px solid rgba(0, 53, 209, 0.22);
-  background: #FFFFFF;
+  gap: 9px;
+  height: 44px;
+  padding: 0 13px;
+  border-radius: 13px;
+  border: 1.5px solid var(--search-input-border);
+  background: var(--search-surface);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.mushaf-search-input-wrap:focus-within {
+  border-color: var(--search-accent);
+  box-shadow: 0 0 0 3px var(--search-accent-soft);
 }
 
 .mushaf-search-icon {
-  color: #0035D1;
+  color: var(--search-accent);
   flex-shrink: 0;
 }
 
@@ -29596,10 +29534,16 @@ textarea,
   border: none;
   outline: none;
   background: transparent;
-  color: #0B1F5E;
+  color: var(--search-ink);
   font-family: var(--font-body);
   font-size: 14.5px;
   font-weight: 700;
+}
+
+.mushaf-search-input::placeholder {
+  color: var(--search-muted);
+  font-weight: 600;
+  opacity: 0.85;
 }
 
 .mushaf-search-clear-btn,
@@ -29607,21 +29551,35 @@ textarea,
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
   border: 1px solid rgba(15, 34, 92, 0.12);
   background: #FFFFFF;
   color: #475569;
   cursor: pointer;
   flex-shrink: 0;
+  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.mushaf-search-card .mushaf-modal-close-btn {
+  border-color: var(--search-border);
+  background: var(--search-surface);
+  color: var(--search-muted);
 }
 
 .mushaf-search-clear-btn {
   width: 26px;
   height: 26px;
+  border-radius: 8px;
   border: none;
-  background: #F1F5F9;
+  background: var(--search-chip-bg);
+  color: var(--search-muted);
+}
+
+.mushaf-search-clear-btn:hover {
+  background: var(--search-accent-soft);
+  color: var(--search-accent);
 }
 
 .mushaf-modal-close-btn:hover {
@@ -29630,27 +29588,70 @@ textarea,
   border-color: rgba(220, 38, 38, 0.25);
 }
 
+.mushaf-search-quick-section {
+  padding: 14px 16px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.mushaf-search-quick-caption {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--search-muted);
+}
+
+.mushaf-search-quick-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.mushaf-search-quick-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--search-border);
+  background: var(--search-surface);
+  color: var(--search-ink);
+  font-family: var(--font-body);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.mushaf-search-quick-chip:hover {
+  background: var(--search-accent-soft);
+  border-color: var(--search-accent-ring);
+  color: var(--search-accent);
+}
+
 .mushaf-search-empty-state {
-  padding: 18px 20px;
+  padding: 22px 20px;
   display: flex;
   flex-direction: column;
   align-items: center;
   text-align: center;
-  gap: 8px;
+  gap: 6px;
 }
 
 .mushaf-search-hint-title {
   margin: 0;
-  font-size: 14px;
+  font-size: 14.5px;
   font-weight: 800;
-  color: #0B1F5E;
+  color: var(--search-ink);
 }
 
 .mushaf-search-sub-hint {
   margin: 0;
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 600;
-  color: #64748B;
+  color: var(--search-muted);
 }
 
 .mushaf-search-results {
@@ -29658,28 +29659,38 @@ textarea,
   padding: 10px 14px 16px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 7px;
+  overscroll-behavior: contain;
 }
 
 .mushaf-search-count-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 4px 4px 8px;
+  padding: 2px 4px 6px;
   font-size: 12px;
   font-weight: 700;
-  color: #64748B;
+  color: var(--search-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.mushaf-search-kbd-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  opacity: 0.75;
 }
 
 .mushaf-search-result-row {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 6px;
   width: 100%;
   padding: 11px 14px;
-  border-radius: 12px;
-  border: 1px solid rgba(15, 34, 92, 0.1);
-  background: #FFFFFF;
+  border-radius: 13px;
+  border: 1px solid var(--search-border);
+  background: var(--search-surface);
   text-align: right;
   cursor: pointer;
   transition: background-color 0.12s ease, border-color 0.12s ease;
@@ -29687,8 +29698,8 @@ textarea,
 
 .mushaf-search-result-row:hover,
 .mushaf-search-result-row.is-active {
-  background: #F4F8FF;
-  border-color: rgba(0, 53, 209, 0.34);
+  background: var(--search-surface-hover);
+  border-color: var(--search-accent-ring);
 }
 
 .mushaf-search-result-top {
@@ -29698,25 +29709,58 @@ textarea,
   gap: 10px;
 }
 
-.mushaf-search-result-title {
-  font-size: 14px;
+.mushaf-search-result-title-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.mushaf-search-kind-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 7px;
+  border-radius: 7px;
+  background: var(--search-accent-soft);
+  color: var(--search-accent);
+  font-size: 11px;
   font-weight: 800;
-  color: #0B1F5E;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.mushaf-search-result-title {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--search-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .mushaf-search-result-meta {
   font-size: 12px;
   font-weight: 700;
-  color: #0035D1;
+  color: var(--search-accent);
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
 }
 
 .mushaf-search-result-snippet {
   margin: 0;
   font-family: 'UthmanicHafs', 'Amiri Quran', serif;
-  font-size: 18px;
-  line-height: 1.65;
-  color: #1E293B;
+  font-size: 19px;
+  line-height: 1.7;
+  color: var(--search-snippet-ink);
+}
+
+.mushaf-search-highlight {
+  background: var(--search-mark-bg);
+  color: var(--search-mark-ink);
+  padding: 0 3px;
+  border-radius: 5px;
 }
 
 /* --- Unified Quick Index Modal --- */
@@ -36631,7 +36675,11 @@ body:has(.app-view-host.is-active .games-program-shell) #main-footer {
 
   #mushaf-standalone-shell > #sub-surah[data-variant="standalone"] .mushaf-page-sheet {
     width: 100% !important;
-    min-height: 100dvh !important;
+    height: 100dvh !important;
+    height: 100svh !important;
+    min-height: 100svh !important;
+    max-height: 100svh !important;
+    overflow: hidden !important;
     border: none !important;
     border-radius: 0 !important;
     box-shadow: none !important;
@@ -36658,7 +36706,11 @@ body:has(.app-view-host.is-active .games-program-shell) #main-footer {
     box-shadow: none !important;
     background: transparent !important;
     padding: 0 !important;
-    min-height: 100dvh !important;
+    height: 100dvh !important;
+    height: 100svh !important;
+    min-height: 100svh !important;
+    max-height: 100svh !important;
+    overflow: hidden !important;
   }
 
   #mushaf-standalone-shell > #sub-surah[data-variant="standalone"] .mushaf-page-border-inner {
@@ -36666,11 +36718,15 @@ body:has(.app-view-host.is-active .games-program-shell) #main-footer {
     border-radius: 0 !important;
     box-shadow: none !important;
     background: transparent !important;
-    padding: 0 max(10px, env(safe-area-inset-right, 0px)) max(10px, env(safe-area-inset-bottom, 0px)) max(10px, env(safe-area-inset-left, 0px)) !important;
-    min-height: 100dvh !important;
+    padding: 0 max(10px, env(safe-area-inset-right, 0px)) max(8px, env(safe-area-inset-bottom, 0px)) max(10px, env(safe-area-inset-left, 0px)) !important;
+    height: 100dvh !important;
+    height: 100svh !important;
+    min-height: 100svh !important;
+    max-height: 100svh !important;
+    overflow: hidden !important;
     display: flex !important;
     flex-direction: column !important;
-    justify-content: space-between !important;
+    justify-content: flex-start !important;
   }
 
   .mushaf-mobile-bar-surah {
@@ -36689,7 +36745,7 @@ body:has(.app-view-host.is-active .games-program-shell) #main-footer {
     font-weight: 700;
     cursor: pointer;
     white-space: nowrap;
-    transition: opacity 0.12s ease, transform 0.12s ease;
+    transition: opacity 0.12s ease;
   }
 
   .mushaf-mobile-bar-surah > span {
@@ -36700,7 +36756,7 @@ body:has(.app-view-host.is-active .games-program-shell) #main-footer {
   .mushaf-mobile-bar-surah:active,
   .mushaf-mobile-bar-icon:active,
   .mushaf-mobile-bar-bookmark:active {
-    transform: scale(0.92);
+    opacity: 0.72;
   }
 
   .mushaf-mobile-bar-center {
@@ -36721,19 +36777,19 @@ body:has(.app-view-host.is-active .games-program-shell) #main-footer {
     background: transparent;
     color: inherit;
     cursor: pointer;
-    transition: background-color 0.14s ease, transform 0.12s ease;
+    transition: background-color 0.14s ease, opacity 0.12s ease;
   }
 
   .mushaf-mobile-bar-icon.is-active {
-    background: rgba(0, 53, 209, 0.11);
+    background: rgba(30, 64, 175, 0.11);
   }
 
   .mushaf-page-sheet[data-mushaf-theme="sepia"] .mushaf-mobile-bar-icon.is-active {
-    background: rgba(124, 67, 18, 0.14);
+    background: rgba(124, 74, 30, 0.14);
   }
 
   .mushaf-page-sheet[data-mushaf-theme="night"] .mushaf-mobile-bar-icon.is-active {
-    background: rgba(148, 163, 184, 0.16);
+    background: rgba(212, 162, 76, 0.18);
   }
 
   .mushaf-mobile-bar-left {
@@ -36761,7 +36817,7 @@ body:has(.app-view-host.is-active .games-program-shell) #main-footer {
     background: transparent;
     color: inherit;
     cursor: pointer;
-    transition: background-color 0.14s ease, transform 0.12s ease;
+    transition: background-color 0.14s ease, opacity 0.12s ease;
   }
 
   .mushaf-mobile-bar-bookmark.is-bookmarked {
@@ -36795,65 +36851,74 @@ body:has(.app-view-host.is-active .games-program-shell) #main-footer {
     background: rgba(251, 191, 36, 0.16);
   }
 
-  /* 15-Line Full-Width Quran Body Fitting Cleanly in One Phone Screen */
+  /* 15-Line Full-Width Quran Body Locked Between Fixed Header & Footer */
   #mushaf-standalone-shell > #sub-surah[data-variant="standalone"] .mushaf-page-body,
   #mushaf-standalone-shell > #sub-surah[data-variant="standalone"] .mushaf-book-spread.is-single-page .mushaf-page-body {
-    flex: 1 1 auto !important;
+    flex: 1 1 0% !important;
     min-height: 0 !important;
-    height: calc(100dvh - 108px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) !important;
-    max-height: calc(100dvh - 104px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) !important;
+    height: auto !important;
+    max-height: none !important;
     aspect-ratio: auto !important;
-    padding: 0 4px !important;
+    padding: 2px 4px !important;
+    margin-block: 0 !important;
   }
 
   #mushaf-standalone-shell > #sub-surah[data-variant="standalone"] .mushaf-page-body.is-opening-spread,
   #mushaf-standalone-shell > #sub-surah[data-variant="standalone"] .mushaf-book-spread.is-single-page .mushaf-page-body.is-opening-spread {
+    flex: 1 1 0% !important;
+    min-height: 0 !important;
     height: auto !important;
+    max-height: none !important;
     aspect-ratio: auto !important;
-    min-height: min(64dvh, 480px) !important;
-    max-height: calc(100dvh - 116px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) !important;
-    margin-block: auto !important;
+    padding: 8dvh 4px !important;
+    margin-block: 0 !important;
   }
 
-  /* Theme-Aware Centered Bottom Page Number Badge */
+  /* Theme-Aware Centered Bottom Page Number Badge (Locked Height) */
   #mushaf-standalone-shell > #sub-surah[data-variant="standalone"] .mushaf-page-footer {
-    margin: 6px 0 2px !important;
-    padding: 6px 0 4px !important;
+    height: 36px !important;
+    min-height: 36px !important;
+    max-height: 36px !important;
+    margin: 0 !important;
+    padding: 2px 0 4px !important;
     border-top: none !important;
     display: flex !important;
     justify-content: center !important;
+    align-items: center !important;
     flex-shrink: 0 !important;
-    overflow: visible !important;
+    overflow: hidden !important;
+    box-sizing: border-box !important;
   }
 
   #mushaf-standalone-shell > #sub-surah[data-variant="standalone"] .mushaf-page-footer-num {
     display: inline-flex !important;
     align-items: center !important;
     justify-content: center !important;
-    min-width: 48px !important;
+    min-width: 52px !important;
     height: 24px !important;
     padding: 0 10px !important;
     border-radius: 999px !important;
-    border: 1px solid rgba(0, 53, 209, 0.24) !important;
-    background: rgba(0, 53, 209, 0.05) !important;
+    border: 1px solid rgba(30, 64, 175, 0.22) !important;
+    background: rgba(30, 64, 175, 0.06) !important;
     font-family: 'IBM Plex Sans Arabic', 'Cairo', sans-serif !important;
     font-size: 12px !important;
     font-weight: 700 !important;
+    font-variant-numeric: tabular-nums !important;
     color: #0B1F5E !important;
     box-shadow: none !important;
   }
 
   #mushaf-standalone-shell > #sub-surah[data-variant="standalone"] .mushaf-page-sheet[data-mushaf-theme="sepia"] .mushaf-page-footer-num {
-    border-color: rgba(124, 67, 18, 0.3) !important;
-    background: rgba(124, 67, 18, 0.07) !important;
+    border-color: rgba(124, 74, 30, 0.28) !important;
+    background: rgba(124, 74, 30, 0.08) !important;
     color: #3B2816 !important;
     box-shadow: none !important;
   }
 
   #mushaf-standalone-shell > #sub-surah[data-variant="standalone"] .mushaf-page-sheet[data-mushaf-theme="night"] .mushaf-page-footer-num {
-    border-color: rgba(148, 163, 184, 0.24) !important;
-    background: rgba(148, 163, 184, 0.08) !important;
-    color: #CBD5E1 !important;
+    border-color: rgba(212, 162, 76, 0.28) !important;
+    background: rgba(212, 162, 76, 0.1) !important;
+    color: #E5ECF6 !important;
     box-shadow: none !important;
   }
 }
@@ -37398,73 +37463,73 @@ body:has(.app-view-host.is-active .games-program-shell) #main-footer {
   transform: translate3d(0, 0, 0);
 }
 
+.mushaf-search-card[data-mushaf-theme="white"] {
+  --search-bg: #FFFFFF;
+  --search-header-bg: #F8FAFC;
+  --search-surface: #FFFFFF;
+  --search-surface-hover: #F1F5FD;
+  --search-border: rgba(17, 24, 39, 0.1);
+  --search-input-border: rgba(30, 64, 175, 0.2);
+  --search-ink: #111827;
+  --search-snippet-ink: #1F2937;
+  --search-muted: #64748B;
+  --search-accent: #1E40AF;
+  --search-accent-soft: rgba(30, 64, 175, 0.09);
+  --search-accent-ring: rgba(30, 64, 175, 0.24);
+  --search-chip-bg: rgba(17, 24, 39, 0.05);
+  --search-chip-hover: rgba(30, 64, 175, 0.1);
+  --search-mark-bg: rgba(30, 64, 175, 0.13);
+  --search-mark-ink: #1E3A8A;
+}
+
 .mushaf-search-card[data-mushaf-theme="cream"] {
-  background: #FCFBF8;
+  --search-bg: #FCFBF8;
+  --search-header-bg: #F6F1E6;
 }
 
 .mushaf-search-card[data-mushaf-theme="sepia"] {
-  background: #F7ECDA;
-  border-color: rgba(110, 74, 38, 0.2);
-}
-
-.mushaf-search-card[data-mushaf-theme="sepia"] .mushaf-search-header {
-  background: #F4E6CE;
-  border-bottom-color: rgba(110, 74, 38, 0.14);
-}
-
-.mushaf-search-card[data-mushaf-theme="sepia"] .mushaf-search-input-wrap {
-  background: #FBF3E4;
-  border-color: rgba(140, 90, 43, 0.26);
-}
-
-.mushaf-search-card[data-mushaf-theme="sepia"] .mushaf-search-input,
-.mushaf-search-card[data-mushaf-theme="sepia"] .mushaf-search-result-title {
-  color: #3E2712;
-}
-
-.mushaf-search-card[data-mushaf-theme="sepia"] .mushaf-search-result-meta {
-  color: #7A4B20;
-}
-
-.mushaf-search-card[data-mushaf-theme="sepia"] .mushaf-search-result-row {
-  background: #FBF3E4;
-  border-color: rgba(110, 74, 38, 0.14);
+  --search-bg: #F6E9D3;
+  --search-header-bg: #EEDEC2;
+  --search-surface: #FBF3E4;
+  --search-surface-hover: #F2E2C5;
+  --search-border: rgba(110, 74, 38, 0.18);
+  --search-input-border: rgba(124, 74, 30, 0.28);
+  --search-ink: #3B2410;
+  --search-snippet-ink: #472D16;
+  --search-muted: rgba(59, 36, 16, 0.66);
+  --search-accent: #7C4A1E;
+  --search-accent-soft: rgba(124, 74, 30, 0.13);
+  --search-accent-ring: rgba(124, 74, 30, 0.3);
+  --search-chip-bg: rgba(110, 74, 38, 0.09);
+  --search-chip-hover: rgba(124, 74, 30, 0.15);
+  --search-mark-bg: rgba(124, 74, 30, 0.18);
+  --search-mark-ink: #5A310E;
 }
 
 .mushaf-search-card[data-mushaf-theme="night"] {
-  background: #111827;
-  border-color: rgba(148, 163, 184, 0.2);
+  --search-bg: #111827;
+  --search-header-bg: #161F31;
+  --search-surface: #1A2438;
+  --search-surface-hover: #212E46;
+  --search-border: rgba(255, 255, 255, 0.1);
+  --search-input-border: rgba(212, 162, 76, 0.3);
+  --search-ink: #E8EEF8;
+  --search-snippet-ink: #DCE5F2;
+  --search-muted: #94A3B8;
+  --search-accent: #D4A24C;
+  --search-accent-soft: rgba(212, 162, 76, 0.15);
+  --search-accent-ring: rgba(212, 162, 76, 0.36);
+  --search-chip-bg: rgba(255, 255, 255, 0.07);
+  --search-chip-hover: rgba(212, 162, 76, 0.16);
+  --search-mark-bg: rgba(212, 162, 76, 0.24);
+  --search-mark-ink: #FDE68A;
+  box-shadow: 0 24px 60px -12px rgba(0, 0, 0, 0.72);
 }
 
-.mushaf-search-card[data-mushaf-theme="night"] .mushaf-search-header {
-  background: #161F31;
-  border-bottom-color: rgba(148, 163, 184, 0.12);
-}
-
-.mushaf-search-card[data-mushaf-theme="night"] .mushaf-search-input-wrap {
-  background: #1A253A;
-  border-color: rgba(139, 170, 217, 0.28);
-}
-
-.mushaf-search-card[data-mushaf-theme="night"] .mushaf-search-input,
-.mushaf-search-card[data-mushaf-theme="night"] .mushaf-search-result-title,
-.mushaf-search-card[data-mushaf-theme="night"] .mushaf-search-result-snippet {
-  color: #E5ECF6;
-}
-
-.mushaf-search-card[data-mushaf-theme="night"] .mushaf-search-result-meta {
-  color: #9BB8E3;
-}
-
-.mushaf-search-card[data-mushaf-theme="night"] .mushaf-search-result-row {
-  background: #172033;
-  border-color: rgba(148, 163, 184, 0.14);
-}
-
-.mushaf-search-card[data-mushaf-theme="night"] .mushaf-modal-close-btn {
-  background: #1C273B;
-  border-color: rgba(148, 163, 184, 0.18);
-  color: #CBD5E1;
+.mushaf-search-card[data-mushaf-theme="night"] .mushaf-modal-close-btn:hover {
+  background: rgba(239, 68, 68, 0.16);
+  color: #FCA5A5;
+  border-color: rgba(248, 113, 113, 0.32);
 }
 
 .mushaf-index-page-tag {
@@ -38053,9 +38118,9 @@ body:has(.app-view-host.is-active .games-program-shell) #main-footer {
   .mushaf-search-card {
     width: 100%;
     max-height: calc(100dvh - 20px - env(safe-area-inset-top, 0px));
-    border-radius: 16px;
+    border-radius: 18px;
     opacity: 1 !important;
-    box-shadow: 0 12px 28px -8px rgba(8, 18, 42, 0.24);
+    box-shadow: 0 14px 32px -8px rgba(8, 18, 42, 0.26);
     contain: layout style paint;
     backface-visibility: hidden;
     -webkit-backface-visibility: hidden;
@@ -38072,40 +38137,75 @@ body:has(.app-view-host.is-active .games-program-shell) #main-footer {
     transition: none !important;
   }
 
+  .mushaf-search-sheet-handle-row {
+    display: flex;
+    justify-content: center;
+    padding: 7px 0 2px;
+    background: var(--search-header-bg);
+    touch-action: none;
+  }
+
+  .mushaf-search-sheet-handle {
+    width: 36px;
+    height: 4px;
+    border-radius: 999px;
+    background: var(--search-muted);
+    opacity: 0.32;
+  }
+
   .mushaf-search-header {
-    padding: 8px 10px;
+    padding: 6px 10px 10px;
     gap: 8px;
   }
 
   .mushaf-search-input-wrap {
-    height: 38px;
+    height: 40px;
     padding: 0 10px;
-    border-radius: 10px;
+    border-radius: 11px;
   }
 
   .mushaf-search-input {
     font-size: 16px;
   }
 
+  .mushaf-search-quick-section {
+    padding: 10px 12px 12px;
+    gap: 8px;
+  }
+
+  .mushaf-search-quick-caption {
+    font-size: 11.5px;
+  }
+
+  .mushaf-search-quick-chip {
+    height: 30px;
+    padding: 0 10px;
+    font-size: 12px;
+  }
+
+  .mushaf-search-kbd-hint {
+    display: none;
+  }
+
   .mushaf-search-results {
-    padding: 6px 10px 10px;
-    gap: 5px;
+    padding: 6px 10px 12px;
+    gap: 6px;
     -webkit-overflow-scrolling: touch;
     overscroll-behavior: contain;
   }
 
   .mushaf-search-result-row {
-    padding: 8px 10px;
-    border-radius: 10px;
-    gap: 3px;
+    padding: 9px 11px;
+    border-radius: 11px;
+    gap: 4px;
   }
 
   .mushaf-search-result-snippet {
-    font-size: 15px;
-    line-height: 1.45;
+    font-size: 16px;
+    line-height: 1.55;
   }
 
-  /* Compact 3-zone top identity bar: Surah/Index (right) | Brand Logo (center) | Search + Bookmark (left) */
+  /* Compact 3-zone top identity bar (Locked Height): Surah/Index (right) | Brand Logo (center) | Search + Bookmark (left) */
   #mushaf-standalone-shell > #sub-surah[data-variant="standalone"] .mushaf-mobile-reader-bar {
     position: relative;
     z-index: 20;
@@ -38113,12 +38213,18 @@ body:has(.app-view-host.is-active .games-program-shell) #main-footer {
     grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
     align-items: center;
     gap: 4px;
+    height: calc(46px + max(5px, env(safe-area-inset-top, 0px)));
+    min-height: calc(46px + max(5px, env(safe-area-inset-top, 0px)));
+    max-height: calc(46px + max(5px, env(safe-area-inset-top, 0px)));
+    box-sizing: border-box;
+    overflow: hidden;
     padding: max(5px, env(safe-area-inset-top, 0px)) 2px 4px;
-    margin-bottom: 1px;
+    margin-bottom: 0;
     color: #1E3A8A;
     font-family: 'IBM Plex Sans Arabic', 'Cairo', sans-serif;
     flex-shrink: 0;
     border-bottom: 1px solid rgba(15, 34, 92, 0.07);
+    contain: layout style;
   }
 
   #mushaf-standalone-shell > #sub-surah[data-variant="standalone"] .mushaf-page-sheet[data-mushaf-theme="sepia"] .mushaf-mobile-reader-bar {
@@ -38196,11 +38302,11 @@ body:has(.app-view-host.is-active .games-program-shell) #main-footer {
     background: transparent;
     cursor: pointer;
     touch-action: manipulation;
-    transition: transform 0.1s ease, opacity 0.1s ease;
+    transition: opacity 0.1s ease;
   }
 
   .mushaf-mobile-brand-trigger:active {
-    transform: scale(0.95);
+    opacity: 0.72;
   }
 
   .mushaf-mobile-brand-logo.haqq-brand-container.is-original-preset.size-sm .haqq-tilawat-lockup {
@@ -39449,7 +39555,9 @@ body:has(.app-view-host.is-active .games-program-shell) #main-footer {
     display: grid !important;
     grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
     align-items: center;
-    min-height: 34px;
+    height: 36px !important;
+    min-height: 36px !important;
+    max-height: 36px !important;
     padding: max(2px, env(safe-area-inset-top, 0px)) 2px 3px !important;
     margin-bottom: 0 !important;
     background: #FCF8EE !important;
@@ -39496,10 +39604,16 @@ body:has(.app-view-host.is-active .games-program-shell) #main-footer {
     height: 30px !important;
   }
 
+  #mushaf-standalone-shell > #sub-surah[data-variant="standalone"] .mushaf-page-border-outer,
   #mushaf-standalone-shell > #sub-surah[data-variant="standalone"] .mushaf-page-border-inner {
-    padding: 0 max(16px, env(safe-area-inset-right, 0px)) max(14px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)) !important;
     height: auto !important;
     min-height: 100dvh !important;
+    max-height: none !important;
+    overflow: visible !important;
+  }
+
+  #mushaf-standalone-shell > #sub-surah[data-variant="standalone"] .mushaf-page-border-inner {
+    padding: 0 max(16px, env(safe-area-inset-right, 0px)) max(14px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)) !important;
     justify-content: flex-start !important;
   }
 
@@ -39507,6 +39621,8 @@ body:has(.app-view-host.is-active .games-program-shell) #main-footer {
     max-width: 100% !important;
     height: auto !important;
     min-height: 100dvh !important;
+    max-height: none !important;
+    overflow: visible !important;
   }
 
   #mushaf-standalone-shell > #sub-surah[data-variant="standalone"] .mushaf-page-body,
@@ -39541,5 +39657,211 @@ body:has(.app-view-host.is-active .games-program-shell) #main-footer {
   }
 }
 
+/* Cloud-recorded student mistake marker on ayah rosettes (subtle, theme-aware) */
+:is(#panel-apply > #card-level3-apply > #sub-surah > #surah-frame, #mushaf-standalone-shell > #sub-surah) .ayah-num.has-cloud-mistake {
+  --rosette-inner-fill: rgba(185, 28, 28, 0.14);
+  --rosette-outer-fill: rgba(185, 28, 28, 0.08);
+  color: #991B1B;
+}
 
+#mushaf-standalone-shell[data-mushaf-theme="sepia"] .ayah-num.has-cloud-mistake {
+  --rosette-inner-fill: rgba(154, 52, 18, 0.18);
+  --rosette-outer-fill: rgba(154, 52, 18, 0.1);
+  color: #7C2D12;
+}
+
+#mushaf-standalone-shell[data-mushaf-theme="night"] .ayah-num.has-cloud-mistake {
+  --rosette-inner-fill: rgba(248, 113, 113, 0.22);
+  --rosette-outer-fill: rgba(248, 113, 113, 0.12);
+  color: #FCA5A5;
+}
+
+/* Theme-matched confirmation toast for sending an ayah/range to the student report */
+.mushaf-report-toast {
+  position: fixed;
+  z-index: 9500;
+  bottom: 22px;
+  left: 22px;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(92vw, 440px);
+  padding: 10px 14px;
+  border-radius: 14px;
+  border: 1px solid rgba(30, 64, 175, 0.18);
+  background: rgba(255, 253, 247, 0.96);
+  color: #1E293B;
+  font-family: 'Cairo', 'IBM Plex Sans Arabic', sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.45;
+  box-shadow: 0 14px 36px -14px rgba(15, 23, 42, 0.28);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.mushaf-report-toast[data-mushaf-theme="white"] {
+  background: rgba(255, 255, 255, 0.97);
+  border-color: rgba(30, 64, 175, 0.2);
+}
+
+.mushaf-report-toast[data-mushaf-theme="sepia"] {
+  background: rgba(248, 236, 214, 0.97);
+  border-color: rgba(124, 74, 30, 0.28);
+  color: #3B2310;
+}
+
+.mushaf-report-toast[data-mushaf-theme="night"] {
+  background: rgba(22, 30, 48, 0.96);
+  border-color: rgba(212, 162, 76, 0.34);
+  color: #F8FAFC;
+  box-shadow: 0 16px 38px -12px rgba(0, 0, 0, 0.55);
+}
+
+.mushaf-report-toast.is-success {
+  border-inline-start: 4px solid #15803D;
+}
+
+.mushaf-report-toast.is-warning {
+  border-inline-start: 4px solid #B45309;
+}
+
+.mushaf-report-toast.is-error {
+  border-inline-start: 4px solid #B91C1C;
+}
+
+.mushaf-report-toast-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.mushaf-report-toast-action {
+  flex: 0 0 auto;
+  cursor: pointer;
+  border: none;
+  border-radius: 9px;
+  padding: 5px 10px;
+  font-size: 12px;
+  font-weight: 800;
+  color: #FFFFFF;
+  background: #1E40AF;
+  transition: opacity 0.15s ease;
+}
+
+.mushaf-report-toast[data-mushaf-theme="sepia"] .mushaf-report-toast-action {
+  background: #7C4A1E;
+}
+
+.mushaf-report-toast[data-mushaf-theme="night"] .mushaf-report-toast-action {
+  background: #D4A24C;
+  color: #0F172A;
+}
+
+.mushaf-report-toast-action:hover {
+  opacity: 0.9;
+}
+
+.mushaf-report-toast-close {
+  flex: 0 0 auto;
+  cursor: pointer;
+  border: none;
+  background: transparent;
+  color: inherit;
+  opacity: 0.6;
+  font-size: 18px;
+  line-height: 1;
+  padding: 2px 4px;
+}
+
+.mushaf-report-toast-close:hover {
+  opacity: 1;
+}
+
+@media (max-width: 768px) {
+  .mushaf-report-toast {
+    left: 50%;
+    bottom: calc(82px + env(safe-area-inset-bottom, 0px));
+    transform: translateX(-50%);
+    width: calc(100vw - 28px);
+    max-width: 420px;
+  }
+}
+
+/* Lock touch gestures on Mushaf surface whenever pen/highlighter/eraser is active */
+#sub-surah.is-annotation-active .mushaf-page-sheet,
+#sub-surah.is-annotation-active .mushaf-page-border-inner,
+#sub-surah.is-annotation-active .mushaf-page-body {
+  touch-action: none !important;
+  overscroll-behavior: none !important;
+  user-select: none !important;
+  -webkit-user-select: none !important;
+}
+
+/* Prevent horizontal scrollbar-gutter shift or scroll-anchor jump on desktop Mushaf */
+html:has(#mushaf-standalone-shell) {
+  scrollbar-gutter: stable;
+  overflow-anchor: none;
+}
+
+#mushaf-standalone-shell .mushaf-page-header-hizb {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ==========================================================================
+   iPhone / iOS Safari Mushaf Polish (Zero Auto-Zoom, Zero Tap Flash, Zero Callout)
+   ========================================================================== */
+@media (max-width: 640px), (orientation: landscape) and (max-height: 540px) and (max-width: 1024px) {
+  /* Prevent iOS Safari automatic zoom when focusing any Mushaf input or select (< 16px triggers zoom) */
+  .mushaf-search-input,
+  .mushaf-index-filter-input,
+  .mushaf-index-card select,
+  .audio-native-select,
+  .audio-pill-select,
+  .audio-stepper-input,
+  .report-range-note-input,
+  #mushaf-standalone-shell input,
+  #mushaf-standalone-shell select,
+  #mushaf-standalone-shell textarea {
+    font-size: 16px !important;
+  }
+
+  /* Eliminate iOS Safari gray tap highlight flash across Mushaf chrome, words, and sheets */
+  #mushaf-standalone-shell,
+  #mushaf-standalone-shell *,
+  .mushaf-mobile-dock-stack,
+  .mushaf-mobile-dock-stack *,
+  .mushaf-search-card,
+  .mushaf-search-card *,
+  .mushaf-index-card,
+  .mushaf-index-card *,
+  .tafsir-sheet-stack,
+  .tafsir-sheet-stack *,
+  .audio-modal-sheet,
+  .audio-modal-sheet *,
+  .report-range-modal-sheet,
+  .report-range-modal-sheet * {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* Suppress native iOS Copy/Look-Up callout loupe on Mushaf page & chrome during long-press */
+  #mushaf-standalone-shell .mushaf-page-sheet,
+  #mushaf-standalone-shell .mushaf-word,
+  #mushaf-standalone-shell .mushaf-word-text,
+  #mushaf-standalone-shell .ayah-num,
+  #mushaf-standalone-shell .mushaf-mobile-reader-bar,
+  #mushaf-standalone-shell .mushaf-page-footer,
+  .mushaf-mobile-dock-stack {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+}
+
+/* Prevent rubber-band overscroll bounce on portrait mobile Mushaf */
+@media (max-width: 640px) and (orientation: portrait) {
+  html:has(#mushaf-standalone-shell),
+  body:has(#mushaf-standalone-shell) {
+    overscroll-behavior: none;
+  }
+}
 

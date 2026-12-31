@@ -9,6 +9,7 @@ export type ReviewItemStatus = 'needs_review' | 'mastered';
 
 export interface StudentMushafMistake {
   id: string;
+  studentId?: string;
   studentKey: string;
   surahId: number;
   surahName: string;
@@ -97,6 +98,10 @@ function sanitizeState(raw: unknown): StudentMistakesState {
         )
         .map((item) => ({
           id: typeof item.id === 'string' && item.id ? item.id : makeId('sm'),
+          studentId:
+            typeof item.studentId === 'string' && item.studentId.trim()
+              ? item.studentId.trim()
+              : undefined,
           studentKey: normalizeKey(item.studentKey),
           surahId: item.surahId,
           surahName: typeof item.surahName === 'string' ? item.surahName : '',
@@ -175,12 +180,13 @@ function hydrateFromIndexedDb(): void {
     if (clean.mushaf.length === 0 && clean.reading.length === 0) return;
 
     // Merge with any items created before IDB finished loading
+    const mushafOwnerKey = (m: StudentMushafMistake) => m.studentId || m.studentKey;
     const mushafMap = new Map<string, StudentMushafMistake>();
     for (const item of clean.mushaf) {
-      mushafMap.set(`${item.studentKey}|${item.surahId}|${item.ayahNum}`, item);
+      mushafMap.set(`${mushafOwnerKey(item)}|${item.surahId}|${item.ayahNum}`, item);
     }
     for (const cur of state.mushaf) {
-      const k = `${cur.studentKey}|${cur.surahId}|${cur.ayahNum}`;
+      const k = `${mushafOwnerKey(cur)}|${cur.surahId}|${cur.ayahNum}`;
       const existing = mushafMap.get(k);
       if (!existing || cur.lastSeenAt >= existing.lastSeenAt) {
         mushafMap.set(k, cur);
@@ -251,16 +257,22 @@ function mergeOneMushafMistake(
   studentKey: string,
   mistake: CapturedAyahMistake,
   reportId?: string,
-  now = Date.now()
+  now = Date.now(),
+  studentId?: string
 ): StudentMushafMistake[] {
+  const cleanStudentId = studentId?.trim() || undefined;
   const targetEnd =
     typeof mistake.endAyahNum === 'number' && mistake.endAyahNum > mistake.ayahNum
       ? mistake.endAyahNum
       : undefined;
   const targetFull = mistake.isFullSurah === true ? true : undefined;
+  const matchesOwner = (m: StudentMushafMistake) =>
+    cleanStudentId && m.studentId
+      ? m.studentId === cleanStudentId
+      : m.studentKey === studentKey;
   const idx = list.findIndex(
     (m) =>
-      m.studentKey === studentKey &&
+      matchesOwner(m) &&
       m.surahId === mistake.surahId &&
       m.ayahNum === mistake.ayahNum &&
       (m.endAyahNum ?? m.ayahNum) === (targetEnd ?? mistake.ayahNum) &&
@@ -276,6 +288,8 @@ function mergeOneMushafMistake(
     const next = list.slice();
     next[idx] = {
       ...existing,
+      studentId: cleanStudentId || existing.studentId,
+      studentKey: studentKey || existing.studentKey,
       surahName: mistake.surahName || existing.surahName,
       endAyahNum: targetEnd,
       isFullSurah: targetFull,
@@ -295,6 +309,7 @@ function mergeOneMushafMistake(
 
   const created: StudentMushafMistake = {
     id: makeId('sm'),
+    studentId: cleanStudentId,
     studentKey,
     surahId: mistake.surahId,
     surahName: mistake.surahName,
@@ -314,8 +329,8 @@ function mergeOneMushafMistake(
     lastReportId: reportId,
   };
 
-  const forStudent = list.filter((m) => m.studentKey === studentKey);
-  const others = list.filter((m) => m.studentKey !== studentKey);
+  const forStudent = list.filter(matchesOwner);
+  const others = list.filter((m) => !matchesOwner(m));
   const trimmedStudent = [created, ...forStudent]
     .sort((a, b) => b.lastSeenAt - a.lastSeenAt)
     .slice(0, MAX_MUSHAF_MISTAKES_PER_STUDENT);
@@ -325,25 +340,29 @@ function mergeOneMushafMistake(
 export function syncReportMistakeToStudent(
   studentName: string,
   mistake: CapturedAyahMistake,
-  reportId?: string
+  reportId?: string,
+  studentId?: string
 ): void {
   const key = normalizeKey(studentName);
-  if (!key) return;
-  const nextMushaf = mergeOneMushafMistake(state.mushaf, key, mistake, reportId);
+  const cleanId = studentId?.trim() || undefined;
+  if (!key && !cleanId) return;
+  const nextMushaf = mergeOneMushafMistake(state.mushaf, key || cleanId!, mistake, reportId, Date.now(), cleanId);
   commit({ ...state, mushaf: nextMushaf });
 }
 
 export function syncAllReportMistakesToStudent(
   studentName: string,
   mistakes: ReadonlyArray<CapturedAyahMistake>,
-  reportId?: string
+  reportId?: string,
+  studentId?: string
 ): void {
   const key = normalizeKey(studentName);
-  if (!key || mistakes.length === 0) return;
+  const cleanId = studentId?.trim() || undefined;
+  if ((!key && !cleanId) || mistakes.length === 0) return;
   let nextMushaf = state.mushaf;
   const now = Date.now();
   for (const mistake of mistakes) {
-    nextMushaf = mergeOneMushafMistake(nextMushaf, key, mistake, reportId, now);
+    nextMushaf = mergeOneMushafMistake(nextMushaf, key || cleanId!, mistake, reportId, now, cleanId);
   }
   commit({ ...state, mushaf: nextMushaf });
 }

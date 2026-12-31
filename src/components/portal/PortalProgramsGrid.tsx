@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, Lock } from 'lucide-react';
 import {
   PROGRAM_CATALOG,
   PROGRAM_CATEGORIES,
@@ -11,6 +11,8 @@ import { ProgramEmblem } from '../ProgramEmblem';
 interface PortalProgramsGridProps {
   allowedViews?: ReadonlyArray<AcademyProgramView>;
   subtitleMap?: Partial<Record<AcademyProgramView, string>>;
+  locked?: boolean;
+  onLockedClick?: (view: AcademyProgramView) => void;
   onOpenProgram: (view: AcademyProgramView) => void;
   onPrewarmView?: (view: AcademyProgramView) => void;
 }
@@ -28,12 +30,15 @@ const DEFAULT_CLASSROOM_VIEWS: ReadonlyArray<AcademyProgramView> = [
 export const PortalProgramsGrid: React.FC<PortalProgramsGridProps> = ({
   allowedViews = DEFAULT_CLASSROOM_VIEWS,
   subtitleMap,
+  locked = false,
+  onLockedClick,
   onOpenProgram,
   onPrewarmView,
 }) => {
   const allowedSet = new Set(allowedViews);
 
   const prewarm = (view: AcademyProgramView) => {
+    if (locked) return;
     prefetchProgram(view);
     onPrewarmView?.(view);
   };
@@ -88,7 +93,9 @@ export const PortalProgramsGrid: React.FC<PortalProgramsGridProps> = ({
         >
           {allowedViews.length === 1 && allowedViews[0] === 'mushaf'
             ? 'المصحف الشريف'
-            : 'اختر البرنامج للبدء'}
+            : locked
+              ? 'برامج الشرح (تُفعَّل داخل الحصة)'
+              : 'اختر البرنامج للبدء'}
         </h2>
         <div className="lesson-title-deco-line mt-0.5" aria-hidden="true">
           <span className="deco-line-half" />
@@ -122,20 +129,40 @@ export const PortalProgramsGrid: React.FC<PortalProgramsGridProps> = ({
 
             <div className={`grid gap-4 ${gridColsClass}`}>
               {items.map((item) => {
-                const customSub = subtitleMap?.[item.id];
+                const customSub = locked
+                  ? 'ابدأ حصة طالب لفتح البرنامج'
+                  : subtitleMap?.[item.id];
                 return (
                   <button
                     key={item.id}
                     type="button"
                     id={`portal-${item.cardDomId}`}
-                    title={item.description}
+                    title={locked ? 'ابدأ حصة طالب أولاً لفتح هذا البرنامج' : item.description}
                     aria-label={`${item.label} — ${customSub || item.description}`}
-                    className={`home-card ${item.cardThemeClass} is-emblem-poster-card`}
+                    aria-disabled={locked || undefined}
+                    className={`home-card ${item.cardThemeClass} is-emblem-poster-card ${
+                      locked ? 'opacity-80 saturate-[0.7]' : ''
+                    }`}
                     onMouseEnter={() => prewarm(item.id)}
                     onFocus={() => prewarm(item.id)}
                     onPointerDown={() => prewarm(item.id)}
-                    onClick={() => onOpenProgram(item.id)}
+                    onClick={() => {
+                      if (locked) {
+                        onLockedClick?.(item.id);
+                        return;
+                      }
+                      onOpenProgram(item.id);
+                    }}
                   >
+                    {locked && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute left-3 top-3 z-10 inline-flex h-8 w-8 items-center justify-center rounded-xl bg-slate-900/65 text-amber-200 shadow-sm backdrop-blur-sm"
+                      >
+                        <Lock className="h-4 w-4" strokeWidth={2.2} />
+                      </span>
+                    )}
+
                     <div className="home-card-emblem-stage" aria-hidden="true">
                       <ProgramEmblem programId={item.id} size={94} variant="glyph" />
                     </div>
@@ -149,11 +176,19 @@ export const PortalProgramsGrid: React.FC<PortalProgramsGridProps> = ({
                           </span>
                         )}
                       </div>
-                      <ArrowLeft
-                        className="home-card-arrow"
-                        strokeWidth={2.2}
-                        aria-hidden="true"
-                      />
+                      {locked ? (
+                        <Lock
+                          className="home-card-arrow h-4 w-4 opacity-90"
+                          strokeWidth={2.2}
+                          aria-hidden="true"
+                        />
+                      ) : (
+                        <ArrowLeft
+                          className="home-card-arrow"
+                          strokeWidth={2.2}
+                          aria-hidden="true"
+                        />
+                      )}
                     </div>
                   </button>
                 );

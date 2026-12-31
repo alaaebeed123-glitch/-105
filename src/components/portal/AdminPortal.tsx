@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  BookOpen,
   CalendarDays,
   CheckCircle2,
   ChevronLeft,
@@ -9,13 +10,16 @@ import {
   Inbox,
   LayoutDashboard,
   LayoutGrid,
+  Link2,
   Palette,
+  Play,
   Sparkles,
   Trash2,
   UserCheck,
   UserX,
   Users,
   Wallet,
+  X,
 } from 'lucide-react';
 import type { AcademyProgramView } from '../../data/programCatalog';
 import {
@@ -66,9 +70,18 @@ import {
 import {
   deleteDemoStudentsAndSchedules,
   hasAnyDemoStudents,
+  hasMissingDemoMeetingLinks,
   hasMissingDemoWeeklySchedules,
+  isDemoStudentId,
+  linkDemoStudentsForAdmin,
   seedDemoStudentsWithTodaySchedule,
 } from './demoStudentsSeeder';
+import {
+  clearActiveTeachingStudent,
+  prepareReportDraftForAcademyStudent,
+  useActiveTeachingStudent,
+} from '../students/activeStudentSession';
+import { requestJumpToMushafAyah } from '../reports/reportStore';
 import type { TeacherLaunchOptions } from './TeacherPortal';
 
 export type AdminPortalSection =
@@ -243,6 +256,13 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     [academyReports]
   );
 
+  const activeTeachingStudent = useActiveTeachingStudent();
+
+  const demoStudents = useMemo(
+    () => academyStudents.filter((s) => isDemoStudentId(s.id) && s.status === 'active'),
+    [academyStudents]
+  );
+
   const hasDemoStudents = useMemo(
     () => hasAnyDemoStudents(academyStudents),
     [academyStudents]
@@ -253,37 +273,106 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     [academyStudents, academySchedules]
   );
 
+  const needsDemoLinkSync = useMemo(() => {
+    if (demoStudents.length === 0) return false;
+    if (hasMissingDemoMeetingLinks(academyStudents)) return true;
+    const myEmail = normalizeEmail(user?.email || '');
+    return Boolean(myEmail && demoStudents.some((s) => normalizeEmail(s.teacherEmail) !== myEmail));
+  }, [demoStudents, academyStudents, user?.email]);
+
   const handleSeedDemo = async () => {
     if (!user?.email) return;
     setDemoBusy(true);
     setDemoNote(null);
     try {
-      const targetTeacher = teachers.find((t) => t.status === 'active') || teachers[0];
       const result = await seedDemoStudentsWithTodaySchedule({
-        teacherEmail: targetTeacher?.email || user.email,
-        teacherName: targetTeacher?.name || user.displayName || 'المعلم التجريبي',
-        teacherUid: targetTeacher?.uid || '',
+        teacherEmail: user.email,
+        teacherName: user.displayName || 'الإدارة',
+        teacherUid: user.uid || '',
         actorEmail: user.email,
         existingStudents: academyStudents,
         existingSchedules: academySchedules,
       });
-      if (result.studentsCreated === 0 && result.schedulesCreated > 0) {
+      if (result.studentsCreated === 0 && (result.schedulesCreated > 0 || result.linksUpdated > 0)) {
         setDemoNote(
-          `تم تكميل مواعيد الأسبوع للطلاب التجريبيين (${toArabicDigits(result.schedulesCreated)} موعداً جديداً).`
+          `تم تحديث الطلاب التجريبيين (${toArabicDigits(result.schedulesCreated)} موعداً · ${toArabicDigits(result.linksUpdated)} رابط حصة).`
         );
       } else if (result.studentsCreated === 0 && result.schedulesCreated === 0) {
-        setDemoNote('مواعيد الأسبوع للطلاب التجريبيين مكتملة بالفعل.');
+        setDemoNote('بيانات ومواعيد الطلاب التجريبيين مكتملة ومربوطة بالفعل.');
       } else {
         setDemoNote(
-          targetTeacher
-            ? `تم تجهيز ${toArabicDigits(result.studentsCreated)} طلاب تجريبيين (${toArabicDigits(result.schedulesCreated)} موعداً أسبوعياً) وتعيينهم للأستاذ «${targetTeacher.name}».`
-            : `تم تجهيز ${toArabicDigits(result.studentsCreated)} طلاب تجريبيين (${toArabicDigits(result.schedulesCreated)} موعداً أسبوعياً).`
+          `تم تجهيز ${toArabicDigits(result.studentsCreated)} طلاب تجريبيين (${toArabicDigits(result.schedulesCreated)} موعداً أسبوعياً) وربط حصصهم بحسابك مباشرة.`
         );
       }
     } catch (err) {
       setDemoNote(err instanceof Error ? err.message : 'تعذّر تجهيز البيانات التجريبية.');
     } finally {
       setDemoBusy(false);
+    }
+  };
+
+  const handleLinkDemoToMe = async () => {
+    if (!user?.email) return;
+    setDemoBusy(true);
+    setDemoNote(null);
+    try {
+      const linkRes = await linkDemoStudentsForAdmin({
+        teacherEmail: user.email,
+        teacherName: user.displayName || 'الإدارة',
+        teacherUid: user.uid || '',
+        existingStudents: academyStudents,
+        existingSchedules: academySchedules,
+      });
+      const fillRes = await seedDemoStudentsWithTodaySchedule({
+        teacherEmail: user.email,
+        teacherName: user.displayName || 'الإدارة',
+        teacherUid: user.uid || '',
+        actorEmail: user.email,
+        existingStudents: academyStudents,
+        existingSchedules: academySchedules,
+      });
+      if (
+        linkRes.studentsUpdated === 0 &&
+        linkRes.schedulesUpdated === 0 &&
+        fillRes.schedulesCreated === 0
+      ) {
+        setDemoNote('جميع الطلاب التجريبيين مربوطون بحسابك وروابط حصصهم مفعّلة بالفعل.');
+      } else {
+        setDemoNote(
+          `تم ربط الطلاب التجريبيين بحسابك وتفعيل روابط حصصهم — يمكنك دخول حصة أي طالب منهم الآن في أي وقت.`
+        );
+      }
+    } catch (err) {
+      setDemoNote(err instanceof Error ? err.message : 'تعذّر ربط الطلاب التجريبيين.');
+    } finally {
+      setDemoBusy(false);
+    }
+  };
+
+  const handleEnterDemoSession = (
+    student: AcademyStudentRecord,
+    openMushafImmediately = true
+  ) => {
+    const latestReport =
+      academyReports
+        .filter((r) => r.studentId === student.id)
+        .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))[0] ?? null;
+    prepareReportDraftForAcademyStudent(student, {
+      fallbackTeacherName: student.teacherName || user?.displayName || 'الإدارة',
+      forceSessionDateToday: true,
+      latestAcademyReport: latestReport,
+    });
+    if (openMushafImmediately) {
+      if (student.mushafSurahId && student.mushafPage) {
+        requestJumpToMushafAyah(
+          student.mushafPage,
+          student.mushafSurahId,
+          student.mushafAyahNum || 1
+        );
+      }
+      onOpenProgram('mushaf');
+    } else {
+      setDemoNote(`تم تفعيل حصة الطالب «${student.name}» — جميع برامج الشرح والتقارير جاهزة له الآن.`);
     }
   };
 
@@ -681,17 +770,28 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                     </span>
                   </button>
                 )}
-                {hasDemoStudents && needsDemoWeeklyFill && (
+                {hasDemoStudents && (needsDemoLinkSync || needsDemoWeeklyFill) && (
                   <button
                     type="button"
                     disabled={demoBusy}
-                    onClick={() => void handleSeedDemo()}
+                    onClick={() => void handleLinkDemoToMe()}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-gradient-to-l from-[#0032C4] to-[#0047FF] px-3.5 py-2 text-[12.5px] font-extrabold text-white shadow-sm transition hover:brightness-110 disabled:opacity-60"
+                  >
+                    <Link2 className="h-3.5 w-3.5 text-amber-200" aria-hidden="true" />
+                    <span>
+                      {demoBusy ? 'جاري الربط...' : 'ربط التجريبيين وتفعيل روابط حصصهم'}
+                    </span>
+                  </button>
+                )}
+                {hasDemoStudents && !needsDemoLinkSync && !needsDemoWeeklyFill && (
+                  <button
+                    type="button"
+                    disabled={demoBusy}
+                    onClick={() => void handleLinkDemoToMe()}
                     className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#EBF2FF] px-3.5 py-2 text-[12.5px] font-extrabold text-[#0032C4] transition hover:bg-[#DCE9FF] disabled:opacity-60"
                   >
-                    <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>
-                      {demoBusy ? 'جاري التكميل...' : 'تكميل مواعيد الأسبوع'}
-                    </span>
+                    <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>تحديث ربط التجريبيين</span>
                   </button>
                 )}
                 {hasDemoStudents && (
@@ -707,6 +807,77 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                 )}
               </div>
             </div>
+
+            {demoStudents.length > 0 && (
+              <div className="border-t border-[#E6EFFC] bg-[#F8FBFF]/80 px-5 py-3.5">
+                <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[12px] font-extrabold text-[#00238F]">
+                    دخول فوري لحصة أي طالب تجريبي في أي وقت:
+                  </span>
+                  {activeTeachingStudent && (
+                    <span className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-100 px-2.5 py-1 text-[11.5px] font-extrabold text-emerald-900">
+                      <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>الحصة الجارية: {activeTeachingStudent.name}</span>
+                      <button
+                        type="button"
+                        onClick={() => clearActiveTeachingStudent()}
+                        className="mr-1 cursor-pointer rounded p-0.5 text-emerald-800 hover:bg-emerald-200/70"
+                        title="إنهاء الحصة"
+                        aria-label="إنهاء الحصة الجارية"
+                      >
+                        <X className="h-3 w-3" aria-hidden="true" />
+                      </button>
+                    </span>
+                  )}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {demoStudents.map((stu) => {
+                    const isCurrent = activeTeachingStudent?.id === stu.id;
+                    return (
+                      <div
+                        key={stu.id}
+                        className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-[12px] font-bold transition ${
+                          isCurrent
+                            ? 'border-emerald-300 bg-emerald-50 text-emerald-900'
+                            : 'border-[#D5E3FA] bg-white text-[#0A192F]'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedStudentId(stu.id);
+                            setSection('students');
+                          }}
+                          className="cursor-pointer font-extrabold hover:text-[#0032C4] hover:underline"
+                          title="فتح ملف الطالب"
+                        >
+                          {stu.name.replace(' (تجريبي)', '')}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleEnterDemoSession(stu, true)}
+                          className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-[#0032C4] px-2 py-1 text-[11px] font-extrabold text-white transition hover:brightness-110"
+                          title="بدء الحصة وفتح المصحف فوراً"
+                        >
+                          <BookOpen className="h-3 w-3" aria-hidden="true" />
+                          <span>دخول الحصة</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleEnterDemoSession(stu, false)}
+                          className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-[#EBF2FF] px-2 py-1 text-[11px] font-extrabold text-[#0032C4] transition hover:bg-[#DCE9FF]"
+                          title="تفعيل الحصة لتجربة بوابة المعلم وكل البرامج"
+                        >
+                          <Play className="h-3 w-3" aria-hidden="true" />
+                          <span>تفعيل</span>
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             {demoNote && (
               <div className="border-t border-emerald-100 bg-emerald-50 px-5 py-2.5 text-[12.5px] font-bold text-emerald-900">
                 {demoNote}

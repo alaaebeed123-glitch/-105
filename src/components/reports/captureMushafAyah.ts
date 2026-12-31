@@ -120,7 +120,7 @@ async function captureAndCropMushafRows(params: {
     '.annotation-canvas.is-highlighter-layer'
   );
   const livePenCanvas = pageBorderInnerEl.querySelector<HTMLCanvasElement>(
-    '.annotation-canvas.is-pen-layer'
+    '.annotation-canvas.is-ink-layer'
   );
 
   const baseFontSize =

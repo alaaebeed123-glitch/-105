@@ -9,9 +9,11 @@ import {
   FolderOpen,
   LayoutDashboard,
   LayoutGrid,
+  Lock,
   Search,
   Sparkles,
   Trash2,
+  UserCheck,
   UserX,
   Users,
   Video,
@@ -46,8 +48,10 @@ import {
 import { PortalProgramsGrid } from './PortalProgramsGrid';
 import { StudentStandaloneProfile } from './StudentStandaloneProfile';
 import {
+  clearActiveTeachingStudent,
   prepareReportDraftForAcademyStudent,
   setActiveTeachingStudent,
+  useActiveTeachingStudent,
 } from '../students/activeStudentSession';
 import {
   computeTeacherMonthlyPayroll,
@@ -60,6 +64,7 @@ import {
   deleteDemoStudentsAndSchedules,
   hasAnyDemoStudents,
   hasMissingDemoWeeklySchedules,
+  isDemoStudentId,
   seedDemoStudentsWithTodaySchedule,
 } from './demoStudentsSeeder';
 
@@ -119,6 +124,8 @@ export const TeacherPortal: React.FC<TeacherPortalProps> = ({
   const [studentFilter, setStudentFilter] = useState<
     'all' | 'today' | 'completed' | 'absent' | 'cancelled'
   >('all');
+  const activeTeachingStudent = useActiveTeachingStudent();
+  const [lockedPromptPulse, setLockedPromptPulse] = useState(false);
   const [earningsMonth, setEarningsMonth] = useState(() => getCurrentMonthIso());
   const [demoBusy, setDemoBusy] = useState(false);
   const [demoFeedback, setDemoFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
@@ -449,20 +456,11 @@ export const TeacherPortal: React.FC<TeacherPortalProps> = ({
 
   const openStudentProfile = (student: AcademyStudentRecord) => {
     playTabSwitch();
-    setActiveTeachingStudent({
-      id: student.id,
-      name: student.name,
-      teacherEmail: student.teacherEmail,
-    });
     setSelectedStudentId(student.id);
     setSection('students');
   };
 
-  const getEffectiveMeetingUrl = (student?: AcademyStudentRecord | null): string => {
-    return student?.meetingUrl || teacherDefaultMeetingUrl || '';
-  };
-
-  const handleOpenReportForStudent = (student: AcademyStudentRecord) => {
+  const startStudentSession = (student: AcademyStudentRecord) => {
     const latestCloudReport =
       academyReports
         .filter((rep) => rep.studentId === student.id)
@@ -476,6 +474,14 @@ export const TeacherPortal: React.FC<TeacherPortalProps> = ({
       forceSessionDateToday: true,
       latestAcademyReport: latestCloudReport,
     });
+  };
+
+  const getEffectiveMeetingUrl = (student?: AcademyStudentRecord | null): string => {
+    return student?.meetingUrl || teacherDefaultMeetingUrl || '';
+  };
+
+  const handleOpenReportForStudent = (student: AcademyStudentRecord) => {
+    startStudentSession(student);
     onOpenProgram('reports');
   };
 
@@ -582,19 +588,26 @@ export const TeacherPortal: React.FC<TeacherPortalProps> = ({
 
         {/* 3 Core Session Action Buttons: بدء الحصة + كتابة التقرير + غياب الطالب */}
         <div className="flex flex-wrap items-center gap-2">
-          {/* 1. بدء الحصة (رابط اللقاء المُعيّن من الإدارة — بدون تعديل أو نسخ) */}
-          {meetingUrl ? (
+          {/* 1. بدء الحصة (للطلاب التجريبيين: دخول فوري في أي وقت؛ للطلاب الحقيقيين: رابط اللقاء المُعيّن من الإدارة) */}
+          {isDemoStudentId(student.id) ? (
+            <button
+              type="button"
+              onClick={() => {
+                startStudentSession(student);
+                goToSection('programs');
+              }}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-gradient-to-l from-[#0032C4] to-[#0047FF] px-3.5 py-2 text-[12.5px] font-extrabold text-white shadow-sm transition hover:brightness-110"
+              title="دخول حصة تجريبية فورية وفتح جميع برامج الشرح لهذا الطالب"
+            >
+              <Video className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>دخول الحصة الآن</span>
+            </button>
+          ) : meetingUrl ? (
             <a
               href={meetingUrl}
               target="_blank"
               rel="noopener noreferrer"
-              onClick={() =>
-                setActiveTeachingStudent({
-                  id: student.id,
-                  name: student.name,
-                  teacherEmail: student.teacherEmail,
-                })
-              }
+              onClick={() => startStudentSession(student)}
               className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-l from-[#0032C4] to-[#0047FF] px-3.5 py-2 text-[12.5px] font-extrabold text-white shadow-sm transition hover:brightness-110"
               title="فتح رابط الحصة المباشر"
             >
@@ -806,18 +819,24 @@ export const TeacherPortal: React.FC<TeacherPortalProps> = ({
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
-                    {spotMeetingUrl ? (
+                    {isDemoStudentId(spotStudent.id) ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          startStudentSession(spotStudent);
+                          goToSection('programs');
+                        }}
+                        className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-gradient-to-l from-[#0032C4] to-[#0047FF] px-5 py-2.5 text-[13.5px] font-extrabold text-white shadow-sm transition hover:brightness-110"
+                      >
+                        <Video className="h-4 w-4" aria-hidden="true" />
+                        <span>دخول الحصة الآن</span>
+                      </button>
+                    ) : spotMeetingUrl ? (
                       <a
                         href={spotMeetingUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        onClick={() =>
-                          setActiveTeachingStudent({
-                            id: spotStudent.id,
-                            name: spotStudent.name,
-                            teacherEmail: spotStudent.teacherEmail,
-                          })
-                        }
+                        onClick={() => startStudentSession(spotStudent)}
                         className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-l from-[#0032C4] to-[#0047FF] px-5 py-2.5 text-[13.5px] font-extrabold text-white shadow-sm transition hover:brightness-110"
                       >
                         <Video className="h-4 w-4" aria-hidden="true" />
@@ -1218,24 +1237,30 @@ export const TeacherPortal: React.FC<TeacherPortalProps> = ({
                       >
                         ملف الطالب
                       </button>
-                      {meetingUrl && (
+                      {isDemoStudentId(s.id) ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            startStudentSession(s);
+                            goToSection('programs');
+                          }}
+                          className="inline-flex cursor-pointer items-center gap-1 rounded-xl bg-[#EEF4FF] px-3 py-2 text-[12.5px] font-extrabold text-[#0032C4] transition hover:bg-[#DCE9FF]"
+                        >
+                          <Video className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>دخول الحصة</span>
+                        </button>
+                      ) : meetingUrl ? (
                         <a
                           href={meetingUrl}
                           target="_blank"
                           rel="noopener noreferrer"
-                          onClick={() =>
-                            setActiveTeachingStudent({
-                              id: s.id,
-                              name: s.name,
-                              teacherEmail: s.teacherEmail,
-                            })
-                          }
+                          onClick={() => startStudentSession(s)}
                           className="inline-flex items-center gap-1 rounded-xl bg-[#EEF4FF] px-3 py-2 text-[12.5px] font-extrabold text-[#0032C4] transition hover:bg-[#DCE9FF]"
                         >
                           <Video className="h-3.5 w-3.5" aria-hidden="true" />
                           <span>الحصة</span>
                         </a>
-                      )}
+                      ) : null}
                       <button
                         type="button"
                         onClick={() => handleOpenReportForStudent(s)}
@@ -1454,11 +1479,84 @@ export const TeacherPortal: React.FC<TeacherPortalProps> = ({
       )}
 
       {section === 'programs' && (
-        <PortalProgramsGrid
-          allowedViews={TEACHER_CLASSROOM_VIEWS}
-          onOpenProgram={onOpenProgram}
-          onPrewarmView={onPrewarmView}
-        />
+        <div className="space-y-5">
+          {!activeTeachingStudent ? (
+            <div
+              dir="rtl"
+              className={`flex flex-col items-start justify-between gap-3 rounded-[20px] border bg-white/95 px-5 py-4 shadow-[0_14px_34px_-16px_rgba(0,16,74,0.35)] transition sm:flex-row sm:items-center ${
+                lockedPromptPulse
+                  ? 'border-amber-400 ring-2 ring-amber-300/70'
+                  : 'border-amber-200/90'
+              }`}
+            >
+              <div className="flex items-start gap-3">
+                <div className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-800">
+                  <Lock className="h-5 w-5" aria-hidden="true" />
+                </div>
+                <div>
+                  <h3 className="text-[15px] font-extrabold text-[#0A192F]">
+                    برامج الشرح مقفولة خارج الحصة
+                  </h3>
+                  <p className="mt-0.5 text-[12.5px] font-semibold text-slate-600">
+                    اضغط «بدء الحصة» لأحد طلابك أو افتح البرنامج من داخل ملف الطالب لتفعيل المصحف وجميع أدوات الشرح وربطها به تلقائياً.
+                  </p>
+                </div>
+              </div>
+              <div className="flex shrink-0 flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => goToSection('overview')}
+                  className="cursor-pointer rounded-xl bg-[#0032C4] px-3.5 py-2 text-[12.5px] font-extrabold text-white transition hover:brightness-110"
+                >
+                  حصص اليوم
+                </button>
+                <button
+                  type="button"
+                  onClick={() => goToSection('students')}
+                  className="cursor-pointer rounded-xl border border-[#C9DBFA] bg-[#F5F9FF] px-3.5 py-2 text-[12.5px] font-extrabold text-[#0032C4] transition hover:bg-[#E7F0FF]"
+                >
+                  طلابي
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div
+              dir="rtl"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-[20px] border border-emerald-200 bg-white/95 px-5 py-3.5 shadow-[0_14px_34px_-16px_rgba(0,16,74,0.3)]"
+            >
+              <div className="flex items-center gap-2.5">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-800">
+                  <UserCheck className="h-4.5 w-4.5" aria-hidden="true" />
+                </span>
+                <div className="text-[13.5px] font-extrabold text-[#0A192F]">
+                  الحصة الجارية: <span className="text-[#0032C4]">{activeTeachingStudent.name}</span>
+                  <span className="mr-2 text-[12px] font-semibold text-emerald-700">
+                    — جميع برامج الشرح مفعّلة
+                  </span>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => clearActiveTeachingStudent()}
+                className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-[12px] font-extrabold text-slate-600 transition hover:bg-slate-100"
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>إنهاء الحصة</span>
+              </button>
+            </div>
+          )}
+
+          <PortalProgramsGrid
+            allowedViews={TEACHER_CLASSROOM_VIEWS}
+            locked={!activeTeachingStudent}
+            onLockedClick={() => {
+              setLockedPromptPulse(true);
+              window.setTimeout(() => setLockedPromptPulse(false), 1200);
+            }}
+            onOpenProgram={onOpenProgram}
+            onPrewarmView={onPrewarmView}
+          />
+        </div>
       )}
     </AcademyPortalShell>
   );

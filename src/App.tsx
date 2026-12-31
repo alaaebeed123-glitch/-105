@@ -66,6 +66,16 @@ const STUDENT_ALLOWED_VIEWS = new Set<AppView>([
   'mushaf',
 ]);
 
+const TEACHER_SESSION_LOCKED_VIEWS = new Set<AppView>([
+  'mushaf',
+  'tajweed',
+  'reading',
+  'books',
+  'whiteboard',
+  'games',
+  'lab',
+]);
+
 const VIEW_PATHS: Record<AppView, string> = {
   home: '/',
   admin: '/admin',
@@ -564,8 +574,17 @@ function AppContent() {
   const isStudentExperience =
     isStudentRole || (isAdminRole && adminPreviewPortal === 'student');
 
+  const isTeacherExperience =
+    (!isAdminRole && !isStudentRole) || (isAdminRole && adminPreviewPortal === 'teacher');
+
+  const isTeacherProgramLocked =
+    isTeacherExperience &&
+    !activeTeachingStudent &&
+    TEACHER_SESSION_LOCKED_VIEWS.has(appView);
+
   const isAnnotationSupportedView =
     !isStudentExperience &&
+    !isTeacherProgramLocked &&
     appView !== 'home' &&
     appView !== 'admin' &&
     appView !== 'students' &&
@@ -935,9 +954,14 @@ function AppContent() {
             </button>
             <button
               type="button"
-              onClick={() => clearActiveTeachingStudent()}
+              onClick={() => {
+                clearActiveTeachingStudent();
+                if (isTeacherExperience && TEACHER_SESSION_LOCKED_VIEWS.has(appView)) {
+                  navigateView('home');
+                }
+              }}
               aria-label="إنهاء جلسة الطالب الحالية"
-              title="إخفاء شريط الطالب"
+              title="إنهاء جلسة الطالب"
               className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-lg text-white/75 transition hover:bg-white/15 hover:text-white"
             >
               <X className="h-3.5 w-3.5" aria-hidden="true" />
@@ -945,9 +969,33 @@ function AppContent() {
           </div>
         )}
 
+        {isTeacherProgramLocked && (
+          <div
+            dir="rtl"
+            className="mx-auto my-12 flex w-full max-w-md flex-col items-center gap-4 rounded-3xl border border-[#CBD5E1]/70 bg-white/95 px-7 py-10 text-center shadow-[0_20px_50px_-24px_rgba(15,23,42,0.22)] backdrop-blur-md"
+          >
+            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#1E40AF]/10 text-[#1E40AF]">
+              <UserCheck className="h-7 w-7" aria-hidden="true" />
+            </div>
+            <h2 className="text-lg font-extrabold text-[#0F172A]">
+              تُفتح برامج الشرح من داخل حصة الطالب فقط
+            </h2>
+            <p className="text-sm leading-relaxed text-[#475569]">
+              ابدأ حصة الطالب أو افتح البرنامج من ملفه أولاً حتى تُفعَّل أدوات الشرح وتُربط به مباشرة.
+            </p>
+            <button
+              type="button"
+              onClick={() => navigateView('home')}
+              className="mt-1 inline-flex cursor-pointer items-center justify-center rounded-xl bg-[#1E40AF] px-6 py-2.5 text-sm font-extrabold text-white transition hover:bg-[#1E3A8A]"
+            >
+              العودة إلى البوابة
+            </button>
+          </div>
+        )}
+
         {/* Active Academy Classroom Programs (kept alive in display:none after mount for instant zero-flicker switching) */}
 
-        {mountedViews.mushaf && (
+        {mountedViews.mushaf && !isTeacherProgramLocked && (
           <div
             className={`app-view-host ${appView === 'mushaf' ? 'is-active' : 'is-hidden'}`}
             style={appView === 'mushaf' ? undefined : { display: 'none' }}
@@ -978,7 +1026,7 @@ function AppContent() {
           </div>
         )}
 
-        {mountedViews.tajweed && (
+        {mountedViews.tajweed && !isTeacherProgramLocked && (
           <div
             className={`app-view-host ${appView === 'tajweed' ? 'is-active' : 'is-hidden'}`}
             style={appView === 'tajweed' ? undefined : { display: 'none' }}
@@ -999,7 +1047,7 @@ function AppContent() {
           </div>
         )}
 
-        {mountedViews.reading && (
+        {mountedViews.reading && !isTeacherProgramLocked && (
           <ProgramErrorBoundary
             programName="التدريب القرائي"
             resetKey={appView}
@@ -1038,7 +1086,7 @@ function AppContent() {
           </ProgramErrorBoundary>
         )}
 
-        {mountedViews.books && (
+        {mountedViews.books && !isTeacherProgramLocked && (
           <div
             className={`app-view-host ${appView === 'books' ? 'is-active' : 'is-hidden'}`}
             style={appView === 'books' ? undefined : { display: 'none' }}
@@ -1058,7 +1106,7 @@ function AppContent() {
           </div>
         )}
 
-        {mountedViews.whiteboard && (
+        {mountedViews.whiteboard && !isTeacherProgramLocked && (
           <div
             className={`app-view-host ${appView === 'whiteboard' ? 'is-active' : 'is-hidden'}`}
             style={appView === 'whiteboard' ? undefined : { display: 'none' }}
@@ -1135,7 +1183,7 @@ function AppContent() {
           </div>
         )}
 
-        {mountedViews.games && (
+        {mountedViews.games && !isTeacherProgramLocked && (
           <div
             className={`app-view-host ${appView === 'games' ? 'is-active' : 'is-hidden'}`}
             style={appView === 'games' ? undefined : { display: 'none' }}
@@ -1151,7 +1199,7 @@ function AppContent() {
           </div>
         )}
 
-        {mountedViews.lab && (
+        {mountedViews.lab && !isTeacherProgramLocked && (
           <div
             className={`app-view-host ${appView === 'lab' ? 'is-active' : 'is-hidden'}`}
             style={appView === 'lab' ? undefined : { display: 'none' }}

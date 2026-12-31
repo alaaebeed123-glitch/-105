@@ -186,8 +186,18 @@ export function isDemoScheduleId(id: string): boolean {
   return id.startsWith(DEMO_SCHEDULE_PREFIX);
 }
 
+export function buildDemoMeetingUrl(index: number): string {
+  return `https://meet.jit.si/HaqqTilawatihiDemo${Math.max(1, index)}`;
+}
+
 export function hasAnyDemoStudents(students: AcademyStudentRecord[]): boolean {
   return students.some((s) => isDemoStudentId(s.id));
+}
+
+export function hasMissingDemoMeetingLinks(students: AcademyStudentRecord[]): boolean {
+  return students.some(
+    (s) => isDemoStudentId(s.id) && s.status === 'active' && !s.meetingUrl?.trim()
+  );
 }
 
 export function hasMissingDemoWeeklySchedules(
@@ -233,7 +243,7 @@ export async function seedDemoStudentsWithTodaySchedule(opts: {
   actorEmail: string;
   existingStudents: AcademyStudentRecord[];
   existingSchedules: AcademyScheduleRecord[];
-}): Promise<{ studentsCreated: number; schedulesCreated: number }> {
+}): Promise<{ studentsCreated: number; schedulesCreated: number; linksUpdated: number }> {
   const defaultTeacherEmail = normalizeEmail(opts.teacherEmail);
   const actorEmail = normalizeEmail(opts.actorEmail) || PRIMARY_ADMIN_EMAIL;
   const defaultTeacherName = (opts.teacherName || 'المعلم').trim().slice(0, 120);
@@ -265,6 +275,7 @@ export async function seedDemoStudentsWithTodaySchedule(opts: {
   const batch = writeBatch(db);
   let studentsCreated = 0;
   let schedulesCreated = 0;
+  let linksUpdated = 0;
 
   const fallbackSlots = ['14:00', '15:30', '17:00', '18:30', '20:00'];
   const nowMinutes = new Date().getHours() * 60 + new Date().getMinutes();
@@ -282,6 +293,7 @@ export async function seedDemoStudentsWithTodaySchedule(opts: {
       : defaultTeacherEmail;
     const resolvedTeacherName = (matchedExisting?.teacherName || defaultTeacherName).trim().slice(0, 120);
     const resolvedStudentName = matchedExisting?.name || bp.name;
+    const demoMeetingUrl = buildDemoMeetingUrl(bp.index);
 
     if (!matchedExisting && !existingStudentIds.has(studentId)) {
       batch.set(doc(db, 'academyStudents', studentId), {
@@ -295,6 +307,7 @@ export async function seedDemoStudentsWithTodaySchedule(opts: {
         goal: bp.goal,
         notes: bp.note,
         status: 'active',
+        meetingUrl: demoMeetingUrl,
         mushafSurahId: bp.mushafSurahId,
         mushafSurahName: bp.mushafSurahName,
         mushafAyahNum: bp.mushafAyahNum,
@@ -304,6 +317,12 @@ export async function seedDemoStudentsWithTodaySchedule(opts: {
         updatedAt: serverTimestamp(),
       });
       studentsCreated += 1;
+    } else if (matchedExisting && !matchedExisting.meetingUrl?.trim()) {
+      batch.update(doc(db, 'academyStudents', studentId), {
+        meetingUrl: demoMeetingUrl,
+        updatedAt: serverTimestamp(),
+      });
+      linksUpdated += 1;
     }
 
     let studentDays = scheduledDaysByStudentId.get(studentId);
@@ -368,15 +387,77 @@ export async function seedDemoStudentsWithTodaySchedule(opts: {
     }
   });
 
-  if (studentsCreated === 0 && schedulesCreated === 0) {
-    return { studentsCreated: 0, schedulesCreated: 0 };
+  if (studentsCreated === 0 && schedulesCreated === 0 && linksUpdated === 0) {
+    return { studentsCreated: 0, schedulesCreated: 0, linksUpdated: 0 };
   }
 
   try {
     await batch.commit();
-    return { studentsCreated, schedulesCreated };
+    return { studentsCreated, schedulesCreated, linksUpdated };
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, 'academyStudents/demo_batch');
+  }
+}
+
+export async function linkDemoStudentsForAdmin(opts: {
+  teacherEmail: string;
+  teacherName: string;
+  teacherUid: string;
+  existingStudents: AcademyStudentRecord[];
+  existingSchedules: AcademyScheduleRecord[];
+}): Promise<{ studentsUpdated: number; schedulesUpdated: number }> {
+  const cleanEmail = normalizeEmail(opts.teacherEmail);
+  const cleanName = (opts.teacherName || 'الإدارة').trim().slice(0, 120);
+  const cleanUid = (opts.teacherUid || '').trim().slice(0, 128);
+  const batch = writeBatch(db);
+  let studentsUpdated = 0;
+  let schedulesUpdated = 0;
+
+  const demoStudentIds = new Set<string>();
+  opts.existingStudents.forEach((stu, i) => {
+    if (!isDemoStudentId(stu.id)) return;
+    demoStudentIds.add(stu.id);
+    const idx = extractDemoIndex(stu.id) ?? i + 1;
+    const nextMeetingUrl = stu.meetingUrl?.trim() || buildDemoMeetingUrl(idx);
+    const needsUpdate =
+      normalizeEmail(stu.teacherEmail) !== cleanEmail ||
+      stu.teacherName !== cleanName ||
+      !stu.meetingUrl?.trim() ||
+      stu.status !== 'active';
+    if (needsUpdate) {
+      batch.update(doc(db, 'academyStudents', stu.id), {
+        teacherEmail: cleanEmail,
+        teacherName: cleanName,
+        teacherUid: cleanUid,
+        meetingUrl: nextMeetingUrl,
+        status: 'active',
+        updatedAt: serverTimestamp(),
+      });
+      studentsUpdated += 1;
+    }
+  });
+
+  opts.existingSchedules.forEach((sch) => {
+    if (!isDemoScheduleId(sch.id) && !demoStudentIds.has(sch.studentId)) return;
+    if (normalizeEmail(sch.teacherEmail) !== cleanEmail || sch.teacherName !== cleanName) {
+      batch.update(doc(db, 'academySchedules', sch.id), {
+        teacherEmail: cleanEmail,
+        teacherName: cleanName,
+        updatedAt: serverTimestamp(),
+      });
+      schedulesUpdated += 1;
+    }
+  });
+
+  if (studentsUpdated === 0 && schedulesUpdated === 0) {
+    return { studentsUpdated: 0, schedulesUpdated: 0 };
+  }
+
+  try {
+    await batch.commit();
+    return { studentsUpdated, schedulesUpdated };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, 'academyStudents/demo_link');
   }
 }
 

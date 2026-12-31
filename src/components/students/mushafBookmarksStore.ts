@@ -20,6 +20,7 @@ export interface MushafBookmark {
   ayahNum?: number;
   focusedKeys?: string[];
   label: string;
+  studentId?: string;
   studentName?: string;
   kind?: MushafBookmarkKind;
   createdAt: number;
@@ -85,15 +86,17 @@ export function useMushafBookmarks(): MushafBookmark[] {
 }
 
 export function addOrUpdateMushafBookmark(bookmark: MushafBookmark): void {
-  const filtered = cachedBookmarks.filter(
-    (b) =>
-      !(
-        b.pageNum === bookmark.pageNum &&
-        b.ayahNum === bookmark.ayahNum &&
-        (b.studentName || '').trim() === (bookmark.studentName || '').trim() &&
-        b.label === bookmark.label
-      )
-  );
+  const targetId = bookmark.studentId?.trim() || '';
+  const targetName = (bookmark.studentName || '').trim();
+  const filtered = cachedBookmarks.filter((b) => {
+    if (b.pageNum !== bookmark.pageNum || b.ayahNum !== bookmark.ayahNum) return true;
+    const sameOwner =
+      targetId && b.studentId
+        ? b.studentId === targetId
+        : (b.studentName || '').trim() === targetName;
+    if (!sameOwner) return true;
+    return b.label !== bookmark.label;
+  });
   persistBookmarks([bookmark, ...filtered]);
 }
 

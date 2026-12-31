@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import {
-  archiveAndStartNewReport,
+  switchDraftToStudent,
   updateReportDraft,
   getReportSnapshot,
 } from '../reports/reportStore';
@@ -22,7 +22,7 @@ const STORAGE_KEY = 'haqq_active_teaching_student_v1';
 function readInitial(): ActiveTeachingStudent | null {
   if (typeof window === 'undefined') return null;
   try {
-    const raw = window.sessionStorage.getItem(STORAGE_KEY);
+    const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     if (
@@ -69,12 +69,12 @@ export function setActiveTeachingStudent(
   if (typeof window !== 'undefined') {
     try {
       if (currentActiveStudent) {
-        window.sessionStorage.setItem(
+        window.localStorage.setItem(
           STORAGE_KEY,
           JSON.stringify(currentActiveStudent)
         );
       } else {
-        window.sessionStorage.removeItem(STORAGE_KEY);
+        window.localStorage.removeItem(STORAGE_KEY);
       }
     } catch {
       // Ignore storage issues
@@ -147,13 +147,18 @@ function toSurahEntryList(prefix: string, rawText: string) {
 }
 
 function pickNewestPreviousReport(
+  targetId: string,
   targetName: string,
   cloudReport?: PreviousReportPlanSource | null
 ): PreviousReportPlanSource | null {
   const { history } = getReportSnapshot();
   const localLatest =
     history
-      .filter((item) => normalizeStudentKey(item.studentName) === targetName)
+      .filter((item) =>
+        targetId && item.studentId
+          ? item.studentId === targetId
+          : normalizeStudentKey(item.studentName) === targetName
+      )
       .sort(
         (a, b) =>
           (b.sessionDate || '').localeCompare(a.sessionDate || '') ||
@@ -176,7 +181,7 @@ function pickNewestPreviousReport(
 
 /**
  * Prepares the session report draft specifically for a given academy student
- * (archiving the previous draft first if it holds substantive content for another student),
+ * (stashing the previous student's draft under their own ID so nothing is lost),
  * and automatically pulls the student's latest previous session plan into empty today fields.
  * Returns true if any field was auto-pulled from a previous report.
  */
@@ -185,33 +190,32 @@ export function prepareReportDraftForAcademyStudent(
   options?: PrepareReportDraftOptions
 ): boolean {
   const targetName = normalizeStudentKey(student.name);
-  const { draft } = getReportSnapshot();
-  const currentDraftName = normalizeStudentKey(draft.studentName);
-  const isSameStudent = currentDraftName !== '' && currentDraftName === targetName;
+  const beforeDraft = getReportSnapshot().draft;
+  const wasSameStudent =
+    (beforeDraft.studentId && beforeDraft.studentId === student.id) ||
+    (!beforeDraft.studentId &&
+      normalizeStudentKey(beforeDraft.studentName) !== '' &&
+      normalizeStudentKey(beforeDraft.studentName) === targetName);
 
-  const hasOtherDraftContent =
-    currentDraftName !== '' &&
-    currentDraftName !== targetName &&
-    (draft.mistakes.length > 0 ||
-      draft.newHifzToday.trim() !== '' ||
-      draft.reviewToday.trim() !== '' ||
-      draft.tajweedLesson.trim() !== '' ||
-      draft.readingLesson.trim() !== '' ||
-      draft.islamicLesson.trim() !== '' ||
-      draft.teacherNote.trim() !== '');
-
-  if (hasOtherDraftContent) {
-    archiveAndStartNewReport();
-  }
-
-  const latestDraft = getReportSnapshot().draft;
+  const latestDraft = switchDraftToStudent(
+    student.id,
+    targetName,
+    student.teacherName?.trim() || options?.fallbackTeacherName?.trim()
+  );
+  const isSameStudent =
+    wasSameStudent ||
+    Boolean(latestDraft.studentId === student.id && latestDraft.updatedAt && latestDraft.mistakes.length > 0);
   const todayIso = getLocalTodayIsoDate();
-  const latestPrev = pickNewestPreviousReport(targetName, options?.latestAcademyReport);
+  const latestPrev = pickNewestPreviousReport(
+    student.id,
+    targetName,
+    options?.latestAcademyReport
+  );
 
   const resolvedTeacherName =
     student.teacherName?.trim() ||
     options?.fallbackTeacherName?.trim() ||
-    (isSameStudent ? latestDraft.teacherName.trim() : '');
+    latestDraft.teacherName.trim();
 
   const surahSummary = student.mushafSurahName
     ? `سورة ${student.mushafSurahName}${
@@ -237,6 +241,7 @@ export function prepareReportDraftForAcademyStudent(
       : latestDraft.sessionDate;
 
   const patch: Parameters<typeof updateReportDraft>[0] = {
+    studentId: student.id,
     studentName: targetName,
     teacherName: resolvedTeacherName,
     sessionDate: nextSessionDate,
@@ -246,16 +251,6 @@ export function prepareReportDraftForAcademyStudent(
   };
 
   let autoPulled = false;
-
-  if (!isSameStudent && !hasOtherDraftContent) {
-    patch.readingLesson = '';
-    patch.tajweedLesson = '';
-    patch.islamicLesson = '';
-    patch.newHifzToday = '';
-    patch.reviewToday = '';
-    patch.nextReview = '';
-    patch.mistakes = [];
-  }
 
   // Auto-pull last session's "next plan" into empty today fields
   if (latestPrev) {

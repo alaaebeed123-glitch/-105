@@ -70,6 +70,7 @@ import {
   SUBJECT_LABEL_MAP,
 } from './portalScheduleUtils';
 import { AcademyReportsArchive } from './AcademyReportsArchive';
+import { isDemoStudentId } from './demoStudentsSeeder';
 import type { TeacherLaunchOptions } from './TeacherPortal';
 
 interface StudentStandaloneProfileProps {
@@ -215,14 +216,6 @@ export const StudentStandaloneProfile: React.FC<StudentStandaloneProfileProps> =
     student.mushafAyahNum,
     student.inviteToken,
   ]);
-
-  useEffect(() => {
-    setActiveTeachingStudent({
-      id: student.id,
-      name: student.name,
-      teacherEmail: student.teacherEmail,
-    });
-  }, [student.id, student.name, student.teacherEmail]);
 
   useEffect(() => {
     let cancelled = false;
@@ -423,10 +416,10 @@ export const StudentStandaloneProfile: React.FC<StudentStandaloneProfileProps> =
   };
 
   const handleLaunchProgram = (progId: StudentAssignableProgramId) => {
-    setActiveTeachingStudent({
-      id: student.id,
-      name: student.name,
-      teacherEmail: student.teacherEmail,
+    prepareReportDraftForAcademyStudent(student, {
+      fallbackTeacherName: student.teacherName || user?.displayName || '',
+      forceSessionDateToday: true,
+      latestAcademyReport: studentReports[0] ?? null,
     });
     if (progId === 'mushaf') {
       if (student.mushafSurahId && student.mushafPage) {
@@ -681,14 +674,31 @@ export const StudentStandaloneProfile: React.FC<StudentStandaloneProfileProps> =
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              {isDemoStudentId(student.id) && (
+                <button
+                  type="button"
+                  onClick={() => handleLaunchProgram('mushaf')}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-gradient-to-l from-[#0032C4] to-[#0047FF] px-4 py-2.5 text-[13px] font-extrabold text-white shadow-sm transition hover:brightness-110"
+                >
+                  <Video className="h-4 w-4" aria-hidden="true" />
+                  <span>دخول الحصة الآن</span>
+                </button>
+              )}
               {(() => {
                 const effectiveUrl = student.meetingUrl || identity?.teacherProfile?.meetingUrl || '';
-                if (!effectiveUrl) return null;
+                if (!effectiveUrl || isDemoStudentId(student.id)) return null;
                 return (
                   <a
                     href={effectiveUrl}
                     target="_blank"
                     rel="noopener noreferrer"
+                    onClick={() =>
+                      prepareReportDraftForAcademyStudent(student, {
+                        fallbackTeacherName: student.teacherName || user?.displayName || '',
+                        forceSessionDateToday: true,
+                        latestAcademyReport: studentReports[0] ?? null,
+                      })
+                    }
                     className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-l from-[#0032C4] to-[#0047FF] px-4 py-2.5 text-[13px] font-extrabold text-white shadow-sm transition hover:brightness-110"
                   >
                     <Video className="h-4 w-4" aria-hidden="true" />
