@@ -6899,17 +6899,30 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
                         ) {
                           return;
                         }
-                        const target = e.target as HTMLElement | null;
+                        const target =
+                          e.target instanceof Element
+                            ? e.target
+                            : (e.target as Node | null)?.parentElement ?? null;
                         const blockedSelector =
                           lastPointerTypeRef.current === 'touch' &&
                           !isHifzHidden &&
                           !isFocusMode &&
                           !isEffectivePractice &&
                           activeAnnotationTool === 'cursor'
-                            ? 'button, a, input, select, .mushaf-word-btn, [data-annotation-ui="true"]'
-                            : 'button, a, input, select, .mushaf-word-btn, .ayah-num, [data-annotation-ui="true"]';
+                            ? 'button, a, input, select, .mushaf-word-btn, .mushaf-mobile-reader-bar, .mushaf-page-header, [data-annotation-ui="true"]'
+                            : 'button, a, input, select, .mushaf-word-btn, .ayah-num, .mushaf-mobile-reader-bar, .mushaf-page-header, [data-annotation-ui="true"]';
                         if (target?.closest(blockedSelector)) {
                           return;
+                        }
+                        // Ignore accidental taps anywhere in the top reader bar / safe-area strip
+                        const readerBar = e.currentTarget.querySelector<HTMLElement>(
+                          '.mushaf-mobile-reader-bar'
+                        );
+                        if (readerBar) {
+                          const barRect = readerBar.getBoundingClientRect();
+                          if (barRect.height > 0 && e.clientY <= barRect.bottom + 10) {
+                            return;
+                          }
                         }
                         toggleMobileDock();
                       }
@@ -6920,11 +6933,16 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
                 <div className="mushaf-page-border-outer">
                   <div className="mushaf-page-border-inner">
                     {isStandalone && (
-                      <div className="mushaf-mobile-reader-bar" data-annotation-ui="true">
+                      <div
+                        className="mushaf-mobile-reader-bar"
+                        data-annotation-ui="true"
+                        onClick={(e) => e.stopPropagation()}
+                      >
                         <button
                           type="button"
                           className="mushaf-mobile-bar-surah"
-                          onClick={() => {
+                          onClick={(e) => {
+                            e.stopPropagation();
                             closeMobileDock();
                             setIsIndexModalOpen(true);
                           }}
@@ -6948,7 +6966,8 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
                         <button
                           type="button"
                           className="mushaf-mobile-brand-trigger"
-                          onClick={() => {
+                          onClick={(e) => {
+                            e.stopPropagation();
                             toggleMobileDock();
                           }}
                           aria-label={mobileDockOpen ? 'إخفاء شريط الأدوات السفلي' : 'إظهار شريط الأدوات السفلي'}
@@ -6968,7 +6987,8 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
                           <button
                             type="button"
                             className="mushaf-mobile-bar-icon"
-                            onClick={() => {
+                            onClick={(e) => {
+                              e.stopPropagation();
                               closeMobileDock();
                               setIsSearchModalOpen(true);
                             }}
@@ -6982,7 +7002,10 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
                             className={`mushaf-mobile-bar-bookmark ${
                               currentPageBookmark ? 'is-bookmarked' : ''
                             }`}
-                            onClick={() => handleSaveBookmark()}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleSaveBookmark();
+                            }}
                             title="حفظ علامة التوقف"
                             aria-label="حفظ علامة التوقف لهذه الصفحة"
                           >

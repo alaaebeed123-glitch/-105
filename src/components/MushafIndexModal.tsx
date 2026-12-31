@@ -85,7 +85,10 @@ const MushafIndexModalInner: React.FC<MushafIndexModalProps> = ({
       backdropEl.style.opacity = '';
     };
 
-    const isMobileSheet = () => window.innerWidth <= 640;
+    const isMobileSheet = () =>
+      window.matchMedia(
+        '(max-width: 640px), (orientation: landscape) and (max-height: 540px) and (max-width: 1024px)'
+      ).matches;
 
     const onBackdropTouchMove = (e: TouchEvent) => {
       if (!isMobileSheet()) return;

@@ -318,7 +318,14 @@ export const TafsirModal: React.FC<TafsirModalProps> = ({
 
   useEffect(() => {
     if (!isModalOpen) return;
-    if (typeof window !== 'undefined' && window.innerWidth <= 640) return;
+    if (
+      typeof window !== 'undefined' &&
+      window.matchMedia(
+        '(max-width: 640px), (orientation: landscape) and (max-height: 540px) and (max-width: 1024px)'
+      ).matches
+    ) {
+      return;
+    }
     const wrap = ayahWrapRef.current;
     const textEl = ayahTextRef.current;
     if (!wrap || !textEl || !extractedAyah.text) {
@@ -473,7 +480,11 @@ export const TafsirModal: React.FC<TafsirModalProps> = ({
   useEffect(() => {
     if (!target) return;
     // Skip body overflow lock on mobile to avoid a full-page reflow when opening the bottom sheet
-    const lockBodyOverflow = typeof window !== 'undefined' && window.innerWidth > 640;
+    const lockBodyOverflow =
+      typeof window !== 'undefined' &&
+      !window.matchMedia(
+        '(max-width: 640px), (orientation: landscape) and (max-height: 540px) and (max-width: 1024px)'
+      ).matches;
     const prevOverflow = lockBodyOverflow ? document.body.style.overflow : '';
     if (lockBodyOverflow) {
       document.body.style.overflow = 'hidden';
