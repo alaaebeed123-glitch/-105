@@ -3925,8 +3925,13 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
   };
 
   // Stable callback identities prevent all 15 MushafLineRow instances from failing React.memo on reveal/focus updates
-  const handleWordTeacherClick = useCallback((word: Extract<MushafLineItem, { kind: 'word' }>) => {
-    const state = teacherActionRef.current;
+  const handleWordTeacherClick = useCallback(
+    (
+      word: Extract<MushafLineItem, { kind: 'word' }>,
+      e?: React.SyntheticEvent<HTMLSpanElement>
+    ) => {
+      e?.stopPropagation();
+      const state = teacherActionRef.current;
     const aKey = `${word.surahId}:${word.ayahNum}`;
     const isTargetedHifz =
       state.isHifzHidden && (!state.hifzTargetAyahSet || state.hifzTargetAyahSet.has(aKey));
@@ -3969,8 +3974,14 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
     }
   }, []);
 
-  const handleAyahTeacherClick = useCallback((surahId: number, ayahNum: number) => {
-    const state = teacherActionRef.current;
+  const handleAyahTeacherClick = useCallback(
+    (
+      surahId: number,
+      ayahNum: number,
+      e?: React.SyntheticEvent<HTMLSpanElement>
+    ) => {
+      e?.stopPropagation();
+      const state = teacherActionRef.current;
     const aKey = `${surahId}:${ayahNum}`;
     const isTargetedHifz =
       state.isHifzHidden && (!state.hifzTargetAyahSet || state.hifzTargetAyahSet.has(aKey));
@@ -7175,6 +7186,31 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
                           e.target instanceof Element
                             ? e.target
                             : (e.target as Node | null)?.parentElement ?? null;
+                        // In Hifz (recitation), Focus, or Practice modes, tapping words/ayahs or gaps
+                        // between text lines must NEVER bounce the mobile bottom dock up and down.
+                        // Tapping empty space BELOW the last line at the bottom of the page IS allowed.
+                        if (isHifzHidden || isFocusMode || isEffectivePractice) {
+                          if (
+                            target?.closest(
+                              '.mushaf-word, .mushaf-word-cluster, .mushaf-word-btn, .ayah-num, .mushaf-line-row, .mushaf-surah-banner, .mushaf-basmalah'
+                            )
+                          ) {
+                            return;
+                          }
+                          const pageBody = target?.closest('.mushaf-page-body');
+                          if (pageBody) {
+                            const rows = pageBody.querySelectorAll<HTMLElement>(
+                              '.mushaf-line-row, .mushaf-surah-banner, .mushaf-basmalah'
+                            );
+                            const lastRow = rows.length > 0 ? rows[rows.length - 1] : null;
+                            const lastRowBottom = lastRow
+                              ? lastRow.getBoundingClientRect().bottom
+                              : 0;
+                            if (!lastRow || e.clientY <= lastRowBottom + 6) {
+                              return;
+                            }
+                          }
+                        }
                         const blockedSelector =
                           lastPointerTypeRef.current === 'touch' &&
                           !isHifzHidden &&
@@ -7182,7 +7218,7 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
                           !isEffectivePractice &&
                           activeAnnotationTool === 'cursor'
                             ? 'button, a, input, select, .mushaf-word-btn, .mushaf-mobile-reader-bar, .mushaf-page-header, [data-annotation-ui="true"]'
-                            : 'button, a, input, select, .mushaf-word-btn, .ayah-num, .mushaf-mobile-reader-bar, .mushaf-page-header, [data-annotation-ui="true"]';
+                            : 'button, a, input, select, .mushaf-word, .mushaf-word-cluster, .mushaf-word-btn, .ayah-num, .mushaf-mobile-reader-bar, .mushaf-page-header, [data-annotation-ui="true"]';
                         if (target?.closest(blockedSelector)) {
                           return;
                         }
@@ -7594,6 +7630,11 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
                         isStandalone
                           ? (e) => {
                               if (!isMobileMushafViewport()) return;
+                              if (activeAnnotationTool !== 'cursor') return;
+                              if (mobileTapSuppressedRef.current) {
+                                mobileTapSuppressedRef.current = false;
+                                return;
+                              }
                               e.stopPropagation();
                               toggleMobileDock();
                             }

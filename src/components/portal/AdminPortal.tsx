@@ -6,6 +6,7 @@ import {
   ChevronLeft,
   ClipboardCheck,
   ClipboardList,
+  ExternalLink,
   GraduationCap,
   Inbox,
   LayoutDashboard,
@@ -18,6 +19,7 @@ import {
   UserCheck,
   UserX,
   Users,
+  Video,
   Wallet,
   X,
 } from 'lucide-react';
@@ -70,11 +72,12 @@ import {
 import {
   deleteDemoStudentsAndSchedules,
   hasAnyDemoStudents,
+  hasExtraDemoStudents,
   hasMissingDemoMeetingLinks,
   hasMissingDemoWeeklySchedules,
   isDemoStudentId,
-  linkDemoStudentsForAdmin,
   seedDemoStudentsWithTodaySchedule,
+  SINGLE_DEMO_MEETING_URL,
 } from './demoStudentsSeeder';
 import {
   clearActiveTeachingStudent,
@@ -98,29 +101,23 @@ export type AdminPortalSection =
 
 interface AdminPortalProps {
   headerAction?: React.ReactNode;
-  initialSection?: AdminPortalSection;
-  initialStudentId?: string | null;
-  onClearInitialStudent?: () => void;
+  activeSection: AdminPortalSection;
+  selectedStudentId: string | null;
+  onNavigatePortal: (section: AdminPortalSection, studentId?: string | null) => void;
   onOpenProgram: (view: AcademyProgramView, options?: TeacherLaunchOptions) => void;
   onPrewarmView?: (view: AcademyProgramView) => void;
 }
 
 export const AdminPortal: React.FC<AdminPortalProps> = ({
   headerAction,
-  initialSection = 'overview',
-  initialStudentId,
-  onClearInitialStudent,
+  activeSection: section,
+  selectedStudentId,
+  onNavigatePortal,
   onOpenProgram,
   onPrewarmView,
 }) => {
   const { user, academyStudents, academyReports, academySchedules, academySessionLogs } =
     useFirebaseAuth();
-  const [section, setSection] = useState<AdminPortalSection>(
-    initialStudentId ? 'students' : initialSection
-  );
-  const [selectedStudentId, setSelectedStudentId] = useState<string | null>(
-    initialStudentId ?? null
-  );
   const [teachers, setTeachers] = useState<AcademyTeacherRecord[]>([]);
   const [trialBookings, setTrialBookings] = useState<TrialBookingRecord[]>([]);
   const [bookingsLoading, setBookingsLoading] = useState(true);
@@ -134,22 +131,6 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   const [busyLogKey, setBusyLogKey] = useState<string | null>(null);
   const [demoBusy, setDemoBusy] = useState(false);
   const [demoNote, setDemoNote] = useState<string | null>(null);
-
-  const prevInitialSectionRef = useRef(initialSection);
-  useEffect(() => {
-    if (prevInitialSectionRef.current !== initialSection) {
-      prevInitialSectionRef.current = initialSection;
-      setSection(initialSection);
-    }
-  }, [initialSection]);
-
-  useEffect(() => {
-    if (initialStudentId) {
-      setSelectedStudentId(initialStudentId);
-      setSection('students');
-      onClearInitialStudent?.();
-    }
-  }, [initialStudentId, onClearInitialStudent]);
 
   const selectedStudent = useMemo(
     () => (selectedStudentId ? academyStudents.find((s) => s.id === selectedStudentId) ?? null : null),
@@ -273,6 +254,11 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     [academyStudents, academySchedules]
   );
 
+  const hasExtraDemos = useMemo(
+    () => hasExtraDemoStudents(academyStudents),
+    [academyStudents]
+  );
+
   const needsDemoLinkSync = useMemo(() => {
     if (demoStudents.length === 0) return false;
     if (hasMissingDemoMeetingLinks(academyStudents)) return true;
@@ -290,22 +276,29 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         teacherName: user.displayName || 'الإدارة',
         teacherUid: user.uid || '',
         actorEmail: user.email,
+        role: 'admin',
         existingStudents: academyStudents,
         existingSchedules: academySchedules,
+        existingSessionLogs: academySessionLogs,
       });
-      if (result.studentsCreated === 0 && (result.schedulesCreated > 0 || result.linksUpdated > 0)) {
-        setDemoNote(
-          `تم تحديث الطلاب التجريبيين (${toArabicDigits(result.schedulesCreated)} موعداً · ${toArabicDigits(result.linksUpdated)} رابط حصة).`
-        );
-      } else if (result.studentsCreated === 0 && result.schedulesCreated === 0) {
-        setDemoNote('بيانات ومواعيد الطلاب التجريبيين مكتملة ومربوطة بالفعل.');
+      if (
+        result.studentsCreated === 0 &&
+        result.studentsDeleted === 0 &&
+        result.schedulesCreated === 0 &&
+        result.linksUpdated === 0
+      ) {
+        setDemoNote('الطالب التجريبي الوحيد جاهز ومربوط برابط Google Meet بالفعل.');
       } else {
         setDemoNote(
-          `تم تجهيز ${toArabicDigits(result.studentsCreated)} طلاب تجريبيين (${toArabicDigits(result.schedulesCreated)} موعداً أسبوعياً) وربط حصصهم بحسابك مباشرة.`
+          `تم تجهيز الطالب التجريبي الوحيد (يوسف أحمد) وربطه برابط Google Meet وحسابك بنجاح${
+            result.studentsDeleted > 0
+              ? ` وحذف ${toArabicDigits(result.studentsDeleted)} طلاب تجريبيين زائدين`
+              : ''
+          }.`
         );
       }
     } catch (err) {
-      setDemoNote(err instanceof Error ? err.message : 'تعذّر تجهيز البيانات التجريبية.');
+      setDemoNote(err instanceof Error ? err.message : 'تعذّر تجهيز الطالب التجريبي.');
     } finally {
       setDemoBusy(false);
     }
@@ -316,34 +309,34 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     setDemoBusy(true);
     setDemoNote(null);
     try {
-      const linkRes = await linkDemoStudentsForAdmin({
-        teacherEmail: user.email,
-        teacherName: user.displayName || 'الإدارة',
-        teacherUid: user.uid || '',
-        existingStudents: academyStudents,
-        existingSchedules: academySchedules,
-      });
-      const fillRes = await seedDemoStudentsWithTodaySchedule({
+      const result = await seedDemoStudentsWithTodaySchedule({
         teacherEmail: user.email,
         teacherName: user.displayName || 'الإدارة',
         teacherUid: user.uid || '',
         actorEmail: user.email,
+        role: 'admin',
         existingStudents: academyStudents,
         existingSchedules: academySchedules,
+        existingSessionLogs: academySessionLogs,
       });
       if (
-        linkRes.studentsUpdated === 0 &&
-        linkRes.schedulesUpdated === 0 &&
-        fillRes.schedulesCreated === 0
+        result.studentsCreated === 0 &&
+        result.studentsDeleted === 0 &&
+        result.schedulesCreated === 0 &&
+        result.linksUpdated === 0
       ) {
-        setDemoNote('جميع الطلاب التجريبيين مربوطون بحسابك وروابط حصصهم مفعّلة بالفعل.');
+        setDemoNote('الطالب التجريبي الوحيد مربوط بحسابك وبرابط Google Meet بالفعل.');
       } else {
         setDemoNote(
-          `تم ربط الطلاب التجريبيين بحسابك وتفعيل روابط حصصهم — يمكنك دخول حصة أي طالب منهم الآن في أي وقت.`
+          `تم توحيد الطالب التجريبي الوحيد (يوسف أحمد) وربطه برابط Google Meet وحسابك${
+            result.studentsDeleted > 0
+              ? ` وحذف ${toArabicDigits(result.studentsDeleted)} طلاب زائدين`
+              : ''
+          } — يمكنك الدخول الآن في أي وقت.`
         );
       }
     } catch (err) {
-      setDemoNote(err instanceof Error ? err.message : 'تعذّر ربط الطلاب التجريبيين.');
+      setDemoNote(err instanceof Error ? err.message : 'تعذّر ربط الطالب التجريبي.');
     } finally {
       setDemoBusy(false);
     }
@@ -555,8 +548,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
 
   const goToSection = (next: AdminPortalSection) => {
     playTabSwitch();
-    setSection(next);
-    if (next !== 'students') setSelectedStudentId(null);
+    onNavigatePortal(next, null);
   };
 
   return (
@@ -567,8 +559,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       navItems={navItems}
       activeSectionId={section}
       onSelectSection={(id) => {
-        setSection(id as AdminPortalSection);
-        if (id !== 'students') setSelectedStudentId(null);
+        onNavigatePortal(id as AdminPortalSection, null);
       }}
       headerAction={headerAction}
       notifications={adminNotifications}
@@ -743,58 +734,19 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
             })}
           </section>
 
-          {/* Temporary Demo Data Controls (Kept Accessible Until Launch) */}
-          <section className="overflow-hidden rounded-[20px] border border-dashed border-[#BFD4F6] bg-white/95 shadow-[0_10px_26px_-16px_rgba(0,16,74,0.28)]">
-            <div className="flex flex-col justify-between gap-3 px-5 py-4 sm:flex-row sm:items-center">
-              <div className="min-w-0">
-                <div className="text-[13.5px] font-extrabold text-[#00238F]">
-                  البيانات التجريبية للاختبار
-                </div>
-                <p className="mt-0.5 text-[12px] font-medium text-slate-500">
-                  {hasDemoStudents
-                    ? 'طلاب تجريبيون بمواعيد أسبوعية لتجربة الحصص والتقارير قبل الإطلاق.'
-                    : 'أضف ٥ طلاب تجريبيين بمواعيد طول الأسبوع لاختبار المنصة بسهولة.'}
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                {!hasDemoStudents && (
-                  <button
-                    type="button"
-                    disabled={demoBusy}
-                    onClick={() => void handleSeedDemo()}
-                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-gradient-to-l from-[#0032C4] to-[#0047FF] px-3.5 py-2 text-[12.5px] font-extrabold text-white shadow-sm transition hover:brightness-110 disabled:opacity-60"
-                  >
-                    <Sparkles className="h-3.5 w-3.5 text-amber-200" aria-hidden="true" />
-                    <span>
-                      {demoBusy ? 'جاري التجهيز...' : 'تجهيز ٥ طلاب تجريبيين بجدول أسبوعي'}
-                    </span>
-                  </button>
-                )}
-                {hasDemoStudents && (needsDemoLinkSync || needsDemoWeeklyFill) && (
-                  <button
-                    type="button"
-                    disabled={demoBusy}
-                    onClick={() => void handleLinkDemoToMe()}
-                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-gradient-to-l from-[#0032C4] to-[#0047FF] px-3.5 py-2 text-[12.5px] font-extrabold text-white shadow-sm transition hover:brightness-110 disabled:opacity-60"
-                  >
-                    <Link2 className="h-3.5 w-3.5 text-amber-200" aria-hidden="true" />
-                    <span>
-                      {demoBusy ? 'جاري الربط...' : 'ربط التجريبيين وتفعيل روابط حصصهم'}
-                    </span>
-                  </button>
-                )}
-                {hasDemoStudents && !needsDemoLinkSync && !needsDemoWeeklyFill && (
-                  <button
-                    type="button"
-                    disabled={demoBusy}
-                    onClick={() => void handleLinkDemoToMe()}
-                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#EBF2FF] px-3.5 py-2 text-[12.5px] font-extrabold text-[#0032C4] transition hover:bg-[#DCE9FF] disabled:opacity-60"
-                  >
-                    <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>تحديث ربط التجريبيين</span>
-                  </button>
-                )}
-                {hasDemoStudents && (
+          {/* Show cleanup bar only if any legacy demo students still exist */}
+          {(hasDemoStudents || demoNote) && (
+            <section className="overflow-hidden rounded-[20px] border border-dashed border-[#BFD4F6] bg-white/95 shadow-[0_10px_26px_-16px_rgba(0,16,74,0.28)]">
+              {hasDemoStudents && (
+                <div className="flex flex-col justify-between gap-3 px-5 py-4 sm:flex-row sm:items-center">
+                  <div className="min-w-0">
+                    <div className="text-[13.5px] font-extrabold text-[#00238F]">
+                      بيانات تجريبية قديمة
+                    </div>
+                    <p className="mt-0.5 text-[12px] font-medium text-slate-500">
+                      اضغط لحذف أي طلاب تجريبيين متبقين ومواعيدهم نهائياً.
+                    </p>
+                  </div>
                   <button
                     type="button"
                     disabled={demoBusy}
@@ -802,88 +754,17 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                     className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-rose-50 px-3.5 py-2 text-[12.5px] font-extrabold text-rose-700 transition hover:bg-rose-100 disabled:opacity-60"
                   >
                     <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>حذف التجريبيين</span>
+                    <span>{demoBusy ? 'جاري الحذف...' : 'حذف كل التجريبيين'}</span>
                   </button>
-                )}
-              </div>
-            </div>
-
-            {demoStudents.length > 0 && (
-              <div className="border-t border-[#E6EFFC] bg-[#F8FBFF]/80 px-5 py-3.5">
-                <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-[12px] font-extrabold text-[#00238F]">
-                    دخول فوري لحصة أي طالب تجريبي في أي وقت:
-                  </span>
-                  {activeTeachingStudent && (
-                    <span className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-100 px-2.5 py-1 text-[11.5px] font-extrabold text-emerald-900">
-                      <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>الحصة الجارية: {activeTeachingStudent.name}</span>
-                      <button
-                        type="button"
-                        onClick={() => clearActiveTeachingStudent()}
-                        className="mr-1 cursor-pointer rounded p-0.5 text-emerald-800 hover:bg-emerald-200/70"
-                        title="إنهاء الحصة"
-                        aria-label="إنهاء الحصة الجارية"
-                      >
-                        <X className="h-3 w-3" aria-hidden="true" />
-                      </button>
-                    </span>
-                  )}
                 </div>
-                <div className="flex flex-wrap gap-2">
-                  {demoStudents.map((stu) => {
-                    const isCurrent = activeTeachingStudent?.id === stu.id;
-                    return (
-                      <div
-                        key={stu.id}
-                        className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-[12px] font-bold transition ${
-                          isCurrent
-                            ? 'border-emerald-300 bg-emerald-50 text-emerald-900'
-                            : 'border-[#D5E3FA] bg-white text-[#0A192F]'
-                        }`}
-                      >
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSelectedStudentId(stu.id);
-                            setSection('students');
-                          }}
-                          className="cursor-pointer font-extrabold hover:text-[#0032C4] hover:underline"
-                          title="فتح ملف الطالب"
-                        >
-                          {stu.name.replace(' (تجريبي)', '')}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleEnterDemoSession(stu, true)}
-                          className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-[#0032C4] px-2 py-1 text-[11px] font-extrabold text-white transition hover:brightness-110"
-                          title="بدء الحصة وفتح المصحف فوراً"
-                        >
-                          <BookOpen className="h-3 w-3" aria-hidden="true" />
-                          <span>دخول الحصة</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleEnterDemoSession(stu, false)}
-                          className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-[#EBF2FF] px-2 py-1 text-[11px] font-extrabold text-[#0032C4] transition hover:bg-[#DCE9FF]"
-                          title="تفعيل الحصة لتجربة بوابة المعلم وكل البرامج"
-                        >
-                          <Play className="h-3 w-3" aria-hidden="true" />
-                          <span>تفعيل</span>
-                        </button>
-                      </div>
-                    );
-                  })}
+              )}
+              {demoNote && (
+                <div className="border-t border-emerald-100 bg-emerald-50 px-5 py-2.5 text-[12.5px] font-bold text-emerald-900">
+                  {demoNote}
                 </div>
-              </div>
-            )}
-
-            {demoNote && (
-              <div className="border-t border-emerald-100 bg-emerald-50 px-5 py-2.5 text-[12.5px] font-bold text-emerald-900">
-                {demoNote}
-              </div>
-            )}
-          </section>
+              )}
+            </section>
+          )}
         </div>
       )}
 
@@ -896,7 +777,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         <StudentStandaloneProfile
           student={selectedStudent}
           mode="admin"
-          onBack={() => setSelectedStudentId(null)}
+          onBack={() => onNavigatePortal('students', null)}
           onOpenProgram={onOpenProgram}
         />
       )}
@@ -905,7 +786,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
           isActive
           embedded
           lockedTab="students"
-          onOpenStudentProfile={(stu) => setSelectedStudentId(stu.id)}
+          onOpenStudentProfile={(stu) => onNavigatePortal('students', stu.id)}
         />
       )}
 

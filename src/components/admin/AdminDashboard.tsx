@@ -416,14 +416,24 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     setShowStudentForm(true);
   };
 
+  const currentAdminEmail = normalizeEmail(user?.email || PRIMARY_ADMIN_EMAIL);
+
   const resolveTeacherMeta = (email: string) => {
     const clean = normalizeEmail(email);
     if (!clean) return { email: '', name: '', uid: '', meetingUrl: '' };
+    if (clean === currentAdminEmail) {
+      return {
+        email: currentAdminEmail,
+        name: user?.displayName || 'الإدارة',
+        uid: user?.uid || '',
+        meetingUrl: '',
+      };
+    }
     if (clean === PRIMARY_ADMIN_EMAIL) {
       return {
         email: PRIMARY_ADMIN_EMAIL,
-        name: user?.displayName || 'الإدارة',
-        uid: user?.uid || '',
+        name: 'الإدارة',
+        uid: '',
         meetingUrl: '',
       };
     }
@@ -1210,12 +1220,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   className="!rounded-xl !border !border-[#C9DBFA] !bg-white !px-3 !py-2 !text-[13px] font-bold text-[#00238F]"
                 >
                   <option value="">— غير معيّن بعد —</option>
-                  <option value={PRIMARY_ADMIN_EMAIL}>الإدارة ({PRIMARY_ADMIN_EMAIL})</option>
-                  {activeTeachers.map((t) => (
-                    <option key={t.email} value={t.email}>
-                      {t.name}
-                    </option>
-                  ))}
+                  <option value={currentAdminEmail}>
+                    حسابي كمعلم ({user?.displayName || currentAdminEmail})
+                  </option>
+                  {currentAdminEmail !== PRIMARY_ADMIN_EMAIL && (
+                    <option value={PRIMARY_ADMIN_EMAIL}>الإدارة ({PRIMARY_ADMIN_EMAIL})</option>
+                  )}
+                  {activeTeachers
+                    .filter((t) => normalizeEmail(t.email) !== currentAdminEmail)
+                    .map((t) => (
+                      <option key={t.email} value={t.email}>
+                        {t.name}
+                      </option>
+                    ))}
                 </select>
               </div>
             </div>
@@ -1700,12 +1717,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             className="!w-auto max-w-[180px] !rounded-lg !border !border-[#C9DBFA] !bg-white !px-2.5 !py-1 !text-[12.5px] font-bold text-[#00238F]"
                           >
                             <option value="">— بدون معلم —</option>
-                            <option value={PRIMARY_ADMIN_EMAIL}>الإدارة</option>
-                            {activeTeachers.map((t) => (
-                              <option key={t.email} value={t.email}>
-                                {t.name}
-                              </option>
-                            ))}
+                            <option value={currentAdminEmail}>
+                              حسابي كمعلم ({user?.displayName || 'الإدارة'})
+                            </option>
+                            {currentAdminEmail !== PRIMARY_ADMIN_EMAIL && (
+                              <option value={PRIMARY_ADMIN_EMAIL}>الإدارة</option>
+                            )}
+                            {activeTeachers
+                              .filter((t) => normalizeEmail(t.email) !== currentAdminEmail)
+                              .map((t) => (
+                                <option key={t.email} value={t.email}>
+                                  {t.name}
+                                </option>
+                              ))}
                           </select>
                         </td>
                         <td className="px-4 py-3.5">

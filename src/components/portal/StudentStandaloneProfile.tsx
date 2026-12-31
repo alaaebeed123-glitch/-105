@@ -492,6 +492,44 @@ export const StudentStandaloneProfile: React.FC<StudentStandaloneProfileProps> =
     }
   };
 
+  const handleAddDailyScheduleAllWeek = async () => {
+    const teacherEmail = normalizeEmail(student.teacherEmail || user?.email || PRIMARY_ADMIN_EMAIL);
+    const teacherName = student.teacherName || user?.displayName || 'المعلم';
+    const existingDays = new Set(studentSchedules.map((s) => s.day));
+    const missingDays = ORDERED_DAYS.map((d) => d.id).filter((d) => !existingDays.has(d));
+    if (missingDays.length === 0) {
+      notify('success', 'الطالب مُجدول بالفعل في كل أيام الأسبوع ويظهر يومياً في حصص اليوم.');
+      return;
+    }
+    setSavingSchedule(true);
+    try {
+      for (const day of missingDays) {
+        await createAcademySchedule(
+          {
+            studentId: student.id,
+            studentName: student.name,
+            studentEmail: student.studentUid ? '' : student.studentEmail,
+            studentUid: student.studentUid,
+            teacherEmail,
+            teacherName,
+            day,
+            startTime: schTime || '16:00',
+            durationMin: schDuration || 30,
+            subjectKind: schSubject || 'mushaf',
+            note: schNote.trim() || 'حصة يومية متاحة دائماً في حصص اليوم',
+          },
+          user?.email || teacherEmail
+        );
+      }
+      setShowAddSchedule(false);
+      notify('success', 'تمت جدولة الطالب يومياً طوال أيام الأسبوع وسيظهر دائماً في حصص اليوم.');
+    } catch (err) {
+      notify('error', err instanceof Error ? err.message : 'تعذّر جدولة الأيام.');
+    } finally {
+      setSavingSchedule(false);
+    }
+  };
+
   const handleAddScheduleSlot = async (e: React.FormEvent) => {
     e.preventDefault();
     const teacherEmail = normalizeEmail(student.teacherEmail || user?.email || PRIMARY_ADMIN_EMAIL);
@@ -1254,14 +1292,25 @@ export const StudentStandaloneProfile: React.FC<StudentStandaloneProfileProps> =
               مواعيد الطالب الأسبوعية ({toArabicDigits(studentSchedules.length)})
             </h3>
             {mode === 'admin' && (
-              <button
-                type="button"
-                onClick={() => setShowAddSchedule((v) => !v)}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-l from-[#0032C4] to-[#0047FF] px-3.5 py-2 text-[12.5px] font-extrabold text-white cursor-pointer"
-              >
-                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>إضافة ميعاد</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={savingSchedule}
+                  onClick={() => void handleAddDailyScheduleAllWeek()}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#C9DBFA] bg-[#EEF4FF] px-3 py-2 text-[12px] font-extrabold text-[#0032C4] transition hover:bg-[#DCE9FF] disabled:opacity-60 cursor-pointer"
+                >
+                  <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{savingSchedule ? 'جاري الجدولة...' : 'تثبيت يومياً في حصص اليوم'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowAddSchedule((v) => !v)}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-l from-[#0032C4] to-[#0047FF] px-3.5 py-2 text-[12.5px] font-extrabold text-white cursor-pointer"
+                >
+                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>إضافة ميعاد</span>
+                </button>
+              </div>
             )}
           </header>
 

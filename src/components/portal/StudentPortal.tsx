@@ -54,6 +54,8 @@ const STUDENT_PROGRAMS: ReadonlyArray<StudentAllowedProgram> = [
 
 interface StudentPortalProps {
   headerAction?: React.ReactNode;
+  activeSection: StudentPortalSection;
+  onNavigatePortal: (section: StudentPortalSection) => void;
   previewStudent?: AcademyStudentRecord | null;
   previewReportsOverride?: AcademyReportRecord[];
   previewSchedulesOverride?: AcademyScheduleRecord[];
@@ -71,6 +73,8 @@ interface StudentPortalProps {
 
 export const StudentPortal: React.FC<StudentPortalProps> = ({
   headerAction,
+  activeSection: section,
+  onNavigatePortal,
   previewStudent,
   previewReportsOverride,
   previewSchedulesOverride,
@@ -78,7 +82,6 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
   onPrewarmView,
 }) => {
   const { user, identity, academyReports, academySchedules } = useFirebaseAuth();
-  const [section, setSection] = useState<StudentPortalSection>('overview');
 
   const student = previewStudent !== undefined ? previewStudent : (identity?.studentProfile ?? null);
   const effectiveReports = previewReportsOverride ?? academyReports;
@@ -179,7 +182,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
 
   const goToSection = (next: StudentPortalSection) => {
     playTabSwitch();
-    setSection(next);
+    onNavigatePortal(next);
   };
 
   const openProgramWithCheckpoint = (view: AcademyProgramView) => {
@@ -254,7 +257,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
       role="student"
       navItems={navItems}
       activeSectionId={section}
-      onSelectSection={(id) => setSection(id as StudentPortalSection)}
+      onSelectSection={(id) => onNavigatePortal(id as StudentPortalSection)}
       headerAction={headerAction}
       notifications={studentNotifications}
     >

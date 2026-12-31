@@ -23,6 +23,7 @@ import {
 import type { AcademyProgramView } from '../../data/programCatalog';
 import {
   getLocalTodayDateIso,
+  normalizeEmail,
   type AcademyScheduleRecord,
   type AcademySessionLogRecord,
   type AcademyStudentRecord,
@@ -63,9 +64,12 @@ import {
 import {
   deleteDemoStudentsAndSchedules,
   hasAnyDemoStudents,
+  hasExtraDemoStudents,
+  hasMissingDemoMeetingLinks,
   hasMissingDemoWeeklySchedules,
   isDemoStudentId,
   seedDemoStudentsWithTodaySchedule,
+  SINGLE_DEMO_MEETING_URL,
 } from './demoStudentsSeeder';
 
 export type TeacherPortalSection = 'overview' | 'earnings' | 'programs' | 'students' | 'schedule';
@@ -79,8 +83,9 @@ export interface TeacherLaunchOptions {
 
 interface TeacherPortalProps {
   headerAction?: React.ReactNode;
-  initialStudentId?: string | null;
-  onClearInitialStudent?: () => void;
+  activeSection: TeacherPortalSection;
+  selectedStudentId: string | null;
+  onNavigatePortal: (section: TeacherPortalSection, studentId?: string | null) => void;
   onOpenProgram: (view: AcademyProgramView, options?: TeacherLaunchOptions) => void;
   onPrewarmView?: (view: AcademyProgramView) => void;
 }
@@ -97,8 +102,9 @@ const TEACHER_CLASSROOM_VIEWS: ReadonlyArray<AcademyProgramView> = [
 
 export const TeacherPortal: React.FC<TeacherPortalProps> = ({
   headerAction,
-  initialStudentId,
-  onClearInitialStudent,
+  activeSection: section,
+  selectedStudentId,
+  onNavigatePortal,
   onOpenProgram,
   onPrewarmView,
 }) => {
@@ -111,13 +117,6 @@ export const TeacherPortal: React.FC<TeacherPortalProps> = ({
     academySchedules,
     academySessionLogs,
   } = useFirebaseAuth();
-
-  const [section, setSection] = useState<TeacherPortalSection>(() =>
-    initialStudentId ? 'students' : 'overview'
-  );
-  const [selectedStudentId, setSelectedStudentId] = useState<string | null>(
-    initialStudentId ?? null
-  );
 
   // Students search & filter
   const [studentQuery, setStudentQuery] = useState('');
@@ -163,10 +162,29 @@ export const TeacherPortal: React.FC<TeacherPortalProps> = ({
     [academySessionLogs, identity?.teacherProfile, earningsMonth]
   );
 
-  const activeStudents = useMemo(
-    () => academyStudents.filter((s) => s.status === 'active'),
-    [academyStudents]
+  const myTeacherEmail = normalizeEmail(user?.email || '');
+
+  // When Admin previews Teacher Portal, show ONLY the students assigned to Admin's account
+  // (e.g., the single demo student linked to Admin), never other teachers' students.
+  const activeStudents = useMemo(() => {
+    const active = academyStudents.filter((s) => s.status === 'active');
+    if (role !== 'admin' || !myTeacherEmail) return active;
+    const mine = active.filter((s) => normalizeEmail(s.teacherEmail) === myTeacherEmail);
+    return mine.length > 0 ? mine : active;
+  }, [academyStudents, role, myTeacherEmail]);
+
+  const activeStudentIds = useMemo(
+    () => new Set(activeStudents.map((s) => s.id)),
+    [activeStudents]
   );
+
+  const scopedSchedules = useMemo(() => {
+    if (role !== 'admin' || !myTeacherEmail) return academySchedules;
+    const mine = academySchedules.filter(
+      (s) => normalizeEmail(s.teacherEmail) === myTeacherEmail || activeStudentIds.has(s.studentId)
+    );
+    return mine.length > 0 ? mine : academySchedules;
+  }, [academySchedules, role, myTeacherEmail, activeStudentIds]);
 
   const studentById = useMemo(() => {
     const map = new Map<string, AcademyStudentRecord>();
@@ -176,16 +194,16 @@ export const TeacherPortal: React.FC<TeacherPortalProps> = ({
 
   const todaySessions = useMemo(
     () =>
-      academySchedules
+      scopedSchedules
         .filter((s) => s.day === todayId)
         .slice()
         .sort((a, b) => a.startTime.localeCompare(b.startTime)),
-    [academySchedules, todayId]
+    [scopedSchedules, todayId]
   );
 
   const nextMatch = useMemo(
-    () => findNextUpcomingSession(academySchedules),
-    [academySchedules]
+    () => findNextUpcomingSession(scopedSchedules),
+    [scopedSchedules]
   );
 
   // Map today's attendance / report status per studentId
@@ -259,8 +277,11 @@ export const TeacherPortal: React.FC<TeacherPortalProps> = ({
     [academyStudents]
   );
 
-  const needsDemoWeeklyFill = useMemo(
-    () => hasMissingDemoWeeklySchedules(academyStudents, academySchedules),
+  const needsDemoConsolidation = useMemo(
+    () =>
+      hasExtraDemoStudents(academyStudents) ||
+      hasMissingDemoMeetingLinks(academyStudents) ||
+      hasMissingDemoWeeklySchedules(academyStudents, academySchedules),
     [academyStudents, academySchedules]
   );
 
@@ -274,22 +295,25 @@ export const TeacherPortal: React.FC<TeacherPortalProps> = ({
         teacherName,
         teacherUid: user.uid,
         actorEmail: user.email,
+        role: role === 'admin' ? 'admin' : 'teacher',
         existingStudents: academyStudents,
         existingSchedules: academySchedules,
+        existingSessionLogs: academySessionLogs,
       });
       setDemoFeedback({
         type: 'success',
         text:
-          result.studentsCreated === 0 && result.schedulesCreated > 0
-            ? `تم تكميل مواعيد الأسبوع للطلاب التجريبيين (${toArabicDigits(result.schedulesCreated)} موعداً جديداً).`
-            : result.studentsCreated > 0 || result.schedulesCreated > 0
-              ? `تم تجهيز ${toArabicDigits(result.studentsCreated)} طلاب تجريبيين (${toArabicDigits(result.schedulesCreated)} موعداً أسبوعياً).`
-              : 'مواعيد الأسبوع للطلاب التجريبيين مكتملة بالفعل.',
+          result.studentsCreated === 0 &&
+          result.studentsDeleted === 0 &&
+          result.schedulesCreated === 0 &&
+          result.linksUpdated === 0
+            ? 'الطالب التجريبي الوحيد جاهز ومربوط برابط Google Meet بالفعل.'
+            : 'تم تجهيز الطالب التجريبي الوحيد (يوسف أحمد) وربطه برابط Google Meet ومواعيد الأسبوع.',
       });
     } catch (err) {
       setDemoFeedback({
         type: 'error',
-        text: err instanceof Error ? err.message : 'تعذّر تجهيز الطلاب التجريبيين.',
+        text: err instanceof Error ? err.message : 'تعذّر تجهيز الطالب التجريبي.',
       });
     } finally {
       setDemoBusy(false);
@@ -308,7 +332,7 @@ export const TeacherPortal: React.FC<TeacherPortalProps> = ({
       });
       setDemoFeedback({
         type: 'success',
-        text: 'تم حذف الطلاب التجريبيين ومواعيدهم.',
+        text: 'تم حذف الطالب التجريبي ومواعيده.',
       });
     } catch {
       setDemoFeedback({
@@ -389,8 +413,8 @@ export const TeacherPortal: React.FC<TeacherPortalProps> = ({
         tone: 'warning',
         onClick: revStu
           ? () => {
-              setSelectedStudentId(revStu.id);
-              setSection('students');
+              playTabSwitch();
+              onNavigatePortal('students', revStu.id);
             }
           : () => goToSection('students'),
         meta: 'مطلوب مراجعة',
@@ -436,28 +460,16 @@ export const TeacherPortal: React.FC<TeacherPortalProps> = ({
     { id: 'programs', label: 'أدوات الشرح', icon: LayoutGrid, group: 'classroom' },
   ];
 
-  React.useEffect(() => {
-    if (initialStudentId) {
-      setSelectedStudentId(initialStudentId);
-      setSection('students');
-      onClearInitialStudent?.();
-    }
-  }, [initialStudentId, onClearInitialStudent]);
-
   const selectedStudent = selectedStudentId ? studentById.get(selectedStudentId) ?? null : null;
 
   const goToSection = (next: TeacherPortalSection) => {
     playTabSwitch();
-    setSection(next);
-    if (next !== 'students') {
-      setSelectedStudentId(null);
-    }
+    onNavigatePortal(next, null);
   };
 
   const openStudentProfile = (student: AcademyStudentRecord) => {
     playTabSwitch();
-    setSelectedStudentId(student.id);
-    setSection('students');
+    onNavigatePortal('students', student.id);
   };
 
   const startStudentSession = (student: AcademyStudentRecord) => {
@@ -588,20 +600,23 @@ export const TeacherPortal: React.FC<TeacherPortalProps> = ({
 
         {/* 3 Core Session Action Buttons: بدء الحصة + كتابة التقرير + غياب الطالب */}
         <div className="flex flex-wrap items-center gap-2">
-          {/* 1. بدء الحصة (للطلاب التجريبيين: دخول فوري في أي وقت؛ للطلاب الحقيقيين: رابط اللقاء المُعيّن من الإدارة) */}
+          {/* 1. بدء الحصة (للطالب التجريبي: فتح Google Meet + تفعيل برامج الشرح فوراً؛ للطلاب الحقيقيين: رابط اللقاء المُعيّن من الإدارة) */}
           {isDemoStudentId(student.id) ? (
-            <button
-              type="button"
+            <a
+              href={meetingUrl || SINGLE_DEMO_MEETING_URL}
+              target="_blank"
+              rel="noopener noreferrer"
               onClick={() => {
                 startStudentSession(student);
                 goToSection('programs');
               }}
               className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-gradient-to-l from-[#0032C4] to-[#0047FF] px-3.5 py-2 text-[12.5px] font-extrabold text-white shadow-sm transition hover:brightness-110"
-              title="دخول حصة تجريبية فورية وفتح جميع برامج الشرح لهذا الطالب"
+              title="فتح رابط Google Meet وتفعيل جميع برامج الشرح لهذا الطالب"
             >
               <Video className="h-3.5 w-3.5" aria-hidden="true" />
               <span>دخول الحصة الآن</span>
-            </button>
+              <ExternalLink className="h-3 w-3 opacity-80" aria-hidden="true" />
+            </a>
           ) : meetingUrl ? (
             <a
               href={meetingUrl}
@@ -820,8 +835,10 @@ export const TeacherPortal: React.FC<TeacherPortalProps> = ({
 
                   <div className="flex flex-wrap items-center gap-2">
                     {isDemoStudentId(spotStudent.id) ? (
-                      <button
-                        type="button"
+                      <a
+                        href={spotMeetingUrl || SINGLE_DEMO_MEETING_URL}
+                        target="_blank"
+                        rel="noopener noreferrer"
                         onClick={() => {
                           startStudentSession(spotStudent);
                           goToSection('programs');
@@ -830,7 +847,8 @@ export const TeacherPortal: React.FC<TeacherPortalProps> = ({
                       >
                         <Video className="h-4 w-4" aria-hidden="true" />
                         <span>دخول الحصة الآن</span>
-                      </button>
+                        <ExternalLink className="h-3.5 w-3.5 opacity-85" aria-hidden="true" />
+                      </a>
                     ) : spotMeetingUrl ? (
                       <a
                         href={spotMeetingUrl}
@@ -889,17 +907,6 @@ export const TeacherPortal: React.FC<TeacherPortalProps> = ({
                   <span className="text-[12px] font-bold text-slate-500">
                     اضغط على اسم الطالب لفتح ملفه وبرامجه
                   </span>
-                  {hasDemoStudents && needsDemoWeeklyFill && role === 'admin' && (
-                    <button
-                      type="button"
-                      disabled={demoBusy}
-                      onClick={() => void handleSeedDemo()}
-                      className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-[#EBF2FF] px-2.5 py-1 text-[11.5px] font-extrabold text-[#0032C4] hover:bg-[#DCE9FF] disabled:opacity-60"
-                    >
-                      <Sparkles className="h-3 w-3" aria-hidden="true" />
-                      <span>{demoBusy ? 'جاري التكميل...' : 'تكميل مواعيد الأسبوع'}</span>
-                    </button>
-                  )}
                   {hasDemoStudents && role === 'admin' && (
                     <button
                       type="button"
@@ -908,7 +915,7 @@ export const TeacherPortal: React.FC<TeacherPortalProps> = ({
                       className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-rose-50 px-2.5 py-1 text-[11.5px] font-extrabold text-rose-700 hover:bg-rose-100 disabled:opacity-60"
                     >
                       <Trash2 className="h-3 w-3" aria-hidden="true" />
-                      <span>حذف التجريبيين</span>
+                      <span>حذف التجريبي</span>
                     </button>
                   )}
                 </div>
@@ -941,32 +948,6 @@ export const TeacherPortal: React.FC<TeacherPortalProps> = ({
                 تظهر هنا حصص اليوم المجدولة فقط. جميع طلابك موجودون ومنظمون في قسم «طلابي».
               </p>
               <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
-                {!hasDemoStudents && role === 'admin' && (
-                  <button
-                    type="button"
-                    disabled={demoBusy}
-                    onClick={() => void handleSeedDemo()}
-                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-gradient-to-l from-[#0032C4] to-[#0047FF] px-4 py-2.5 text-[13px] font-extrabold text-white shadow-sm transition hover:brightness-110 disabled:opacity-60"
-                  >
-                    <Sparkles className="h-4 w-4 text-amber-200" aria-hidden="true" />
-                    <span>
-                      {demoBusy ? 'جاري التجهيز...' : 'تجهيز ٥ طلاب تجريبيين بجدول أسبوعي'}
-                    </span>
-                  </button>
-                )}
-                {hasDemoStudents && needsDemoWeeklyFill && role === 'admin' && (
-                  <button
-                    type="button"
-                    disabled={demoBusy}
-                    onClick={() => void handleSeedDemo()}
-                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-gradient-to-l from-[#0032C4] to-[#0047FF] px-4 py-2.5 text-[13px] font-extrabold text-white shadow-sm transition hover:brightness-110 disabled:opacity-60"
-                  >
-                    <Sparkles className="h-4 w-4 text-amber-200" aria-hidden="true" />
-                    <span>
-                      {demoBusy ? 'جاري التكميل...' : 'تكميل مواعيد الأسبوع للتجريبيين'}
-                    </span>
-                  </button>
-                )}
                 {hasDemoStudents && role === 'admin' && (
                   <button
                     type="button"
@@ -975,7 +956,7 @@ export const TeacherPortal: React.FC<TeacherPortalProps> = ({
                     className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-rose-50 px-4 py-2.5 text-[13px] font-extrabold text-rose-700 transition hover:bg-rose-100 disabled:opacity-60"
                   >
                     <Trash2 className="h-4 w-4" aria-hidden="true" />
-                    <span>حذف التجريبيين</span>
+                    <span>حذف التجريبي</span>
                   </button>
                 )}
                 <button
@@ -996,7 +977,7 @@ export const TeacherPortal: React.FC<TeacherPortalProps> = ({
         <StudentStandaloneProfile
           student={selectedStudent}
           mode="teacher"
-          onBack={() => setSelectedStudentId(null)}
+          onBack={() => onNavigatePortal('students', null)}
           onOpenProgram={onOpenProgram}
         />
       )}
@@ -1238,17 +1219,21 @@ export const TeacherPortal: React.FC<TeacherPortalProps> = ({
                         ملف الطالب
                       </button>
                       {isDemoStudentId(s.id) ? (
-                        <button
-                          type="button"
+                        <a
+                          href={meetingUrl || SINGLE_DEMO_MEETING_URL}
+                          target="_blank"
+                          rel="noopener noreferrer"
                           onClick={() => {
                             startStudentSession(s);
                             goToSection('programs');
                           }}
                           className="inline-flex cursor-pointer items-center gap-1 rounded-xl bg-[#EEF4FF] px-3 py-2 text-[12.5px] font-extrabold text-[#0032C4] transition hover:bg-[#DCE9FF]"
+                          title="فتح رابط Google Meet وتفعيل أدوات الشرح"
                         >
                           <Video className="h-3.5 w-3.5" aria-hidden="true" />
                           <span>دخول الحصة</span>
-                        </button>
+                          <ExternalLink className="h-3 w-3 opacity-75" aria-hidden="true" />
+                        </a>
                       ) : meetingUrl ? (
                         <a
                           href={meetingUrl}
@@ -1278,7 +1263,7 @@ export const TeacherPortal: React.FC<TeacherPortalProps> = ({
       )}
 
       {section === 'schedule' && (
-        <AcademyScheduleBoard mode="teacher" />
+        <AcademyScheduleBoard mode="teacher" schedulesOverride={scopedSchedules} />
       )}
 
       {section === 'earnings' && (

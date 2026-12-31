@@ -1,13 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { BookOpen, CornerDownLeft, FileText, Hash, Search, Sparkles, X } from 'lucide-react';
+import { Search, X } from 'lucide-react';
 import { toArabicDigits, type MushafDataset, type MushafSurahMeta } from '../utils/mushafData';
 import {
   normalizeArabicForSearch,
   searchQuranIndex,
   type QuranSearchResult,
 } from '../utils/quranIndexData';
-import { useMobileSheetDrag } from '../hooks/useMobileSheetDrag';
 
 type SearchPaperTheme = 'cream' | 'white' | 'sepia' | 'night';
 
@@ -18,42 +17,6 @@ interface MushafSearchModalProps {
   surahs: MushafSurahMeta[];
   paperTheme?: SearchPaperTheme;
   onSelectResult: (result: QuranSearchResult) => void;
-}
-
-const QUICK_SEARCH_CHIPS: ReadonlyArray<{ label: string; query: string }> = [
-  { label: 'آية الكرسي', query: 'الله لا اله الا هو الحي القيوم' },
-  { label: 'سورة الكهف', query: 'الكهف' },
-  { label: 'سورة يس', query: 'يس' },
-  { label: 'سورة الرحمن', query: 'الرحمن' },
-  { label: 'سورة الملك', query: 'الملك' },
-  { label: 'سورة الواقعة', query: 'الواقعة' },
-  { label: 'جزء ٣٠', query: 'جزء 30' },
-];
-
-function getResultKindLabel(kind: QuranSearchResult['kind']): string {
-  switch (kind) {
-    case 'direct-page':
-      return 'صفحة';
-    case 'direct-juz':
-      return 'جزء';
-    case 'direct-hizb':
-      return 'حزب';
-    default:
-      return 'آية';
-  }
-}
-
-function renderResultKindIcon(kind: QuranSearchResult['kind']): React.ReactNode {
-  switch (kind) {
-    case 'direct-page':
-      return <FileText className="w-3 h-3" aria-hidden="true" />;
-    case 'direct-juz':
-      return <BookOpen className="w-3 h-3" aria-hidden="true" />;
-    case 'direct-hizb':
-      return <Hash className="w-3 h-3" aria-hidden="true" />;
-    default:
-      return <Sparkles className="w-3 h-3" aria-hidden="true" />;
-  }
 }
 
 /**
@@ -104,24 +67,14 @@ const MushafSearchModalInner: React.FC<MushafSearchModalProps> = ({
   const [query, setQuery] = useState('');
   const [activeIdx, setActiveIdx] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
-  const backdropRef = useRef<HTMLDivElement>(null);
   const scrimRef = useRef<HTMLDivElement>(null);
-  const cardRef = useRef<HTMLDivElement>(null);
   const resultsRef = useRef<HTMLDivElement>(null);
 
-  useMobileSheetDrag({
-    isOpen,
-    onClose,
-    cardRef,
-    backdropRef,
-    scrimRef,
-    scrollRef: resultsRef,
-    chromeSelector: '.mushaf-search-header, .mushaf-search-sheet-handle-row',
-    ignoreSelector: 'button, input, select, textarea',
-  });
-
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      inputRef.current?.blur();
+      return;
+    }
     setActiveIdx(0);
     const isPhone =
       typeof window !== 'undefined' &&
@@ -133,15 +86,16 @@ const MushafSearchModalInner: React.FC<MushafSearchModalProps> = ({
           inputRef.current?.select();
         }
       },
-      isPhone ? 160 : 20
+      isPhone ? 150 : 30
     );
     return () => window.clearTimeout(t);
   }, [isOpen]);
 
+  // Keep results computed while closing so the search bar never collapses its height mid-exit animation
   const results = useMemo(() => {
-    if (!isOpen || !dataset || !query.trim()) return [];
+    if (!dataset || !query.trim()) return [];
     return searchQuranIndex(query, dataset, surahs, 40);
-  }, [isOpen, dataset, surahs, query]);
+  }, [dataset, surahs, query]);
 
   useEffect(() => {
     setActiveIdx(0);
@@ -186,10 +140,10 @@ const MushafSearchModalInner: React.FC<MushafSearchModalProps> = ({
   if (typeof document === 'undefined') return null;
 
   const trimmedQuery = query.trim();
+  const hasDropdownBody = trimmedQuery !== '';
 
   return createPortal(
     <div
-      ref={backdropRef}
       className={`mushaf-modal-backdrop is-search-backdrop ${isOpen ? 'is-open' : ''}`}
       dir="rtl"
       data-annotation-ui="true"
@@ -207,17 +161,14 @@ const MushafSearchModalInner: React.FC<MushafSearchModalProps> = ({
         aria-hidden="true"
       />
       <div
-        ref={cardRef}
-        className={`mushaf-search-card ${isOpen ? 'is-open' : ''}`}
+        className={`mushaf-search-card ${isOpen ? 'is-open' : ''} ${
+          hasDropdownBody ? 'has-results-body' : 'is-bar-only'
+        }`}
         data-mushaf-theme={paperTheme}
         role="dialog"
         aria-modal={isOpen || undefined}
         aria-label="البحث في القرآن الكريم"
       >
-        <div className="mushaf-search-sheet-handle-row" aria-hidden="true">
-          <span className="mushaf-search-sheet-handle" />
-        </div>
-
         <header className="mushaf-search-header">
           <div className="mushaf-search-input-wrap">
             <Search className="mushaf-search-icon w-4 h-4" aria-hidden="true" />
@@ -232,7 +183,7 @@ const MushafSearchModalInner: React.FC<MushafSearchModalProps> = ({
               className="mushaf-search-input"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="ابحث بكلمة من آية، أو سورة، أو رقم صفحة..."
+              placeholder="ابحث عن سورة أو آية أو صفحة..."
               aria-label="عبارة البحث في القرآن الكريم"
             />
             {query && (
@@ -260,79 +211,47 @@ const MushafSearchModalInner: React.FC<MushafSearchModalProps> = ({
           </button>
         </header>
 
-        {trimmedQuery === '' ? (
-          <div className="mushaf-search-quick-section">
-            <p className="mushaf-search-quick-caption">
-              اكتب أي كلمة بدون تشكيل، أو اسم سورة، أو رقم صفحة (مثل ٢٥٥) أو جزء (مثل جزء ٣٠)
-            </p>
-            <div className="mushaf-search-quick-chips" role="group" aria-label="اختصارات بحث سريعة">
-              {QUICK_SEARCH_CHIPS.map((chip) => (
+        {hasDropdownBody && (
+          !dataset ? (
+            <div className="mushaf-search-empty-state">
+              <p className="mushaf-search-sub-hint">جارٍ تجهيز الفهرس...</p>
+            </div>
+          ) : results.length === 0 ? (
+            <div className="mushaf-search-empty-state">
+              <p className="mushaf-search-hint-title">لا توجد نتائج مطابقة</p>
+            </div>
+          ) : (
+            <div ref={resultsRef} className="mushaf-search-results" role="listbox" aria-label="نتائج البحث">
+              <div className="mushaf-search-count-bar">
+                <span>{toArabicDigits(results.length)} نتيجة</span>
+              </div>
+              {results.map((item, idx) => (
                 <button
-                  key={chip.label}
+                  key={item.id}
                   type="button"
-                  className="mushaf-search-quick-chip"
+                  role="option"
+                  data-result-index={idx}
+                  aria-selected={idx === activeIdx}
+                  className={`mushaf-search-result-row ${idx === activeIdx ? 'is-active' : ''}`}
+                  onMouseEnter={() => setActiveIdx(idx)}
                   onClick={() => {
-                    setQuery(chip.query);
-                    inputRef.current?.focus({ preventScroll: true });
+                    onSelectResult(item);
+                    onClose();
                   }}
                 >
-                  {chip.label}
+                  <div className="mushaf-search-result-top">
+                    <span className="mushaf-search-result-title">{item.title}</span>
+                    <span className="mushaf-search-result-meta">{item.subtitle}</span>
+                  </div>
+                  {item.snippet && (
+                    <p className="mushaf-search-result-snippet">
+                      {renderHighlightedSnippet(item.snippet, trimmedQuery)}
+                    </p>
+                  )}
                 </button>
               ))}
             </div>
-          </div>
-        ) : !dataset ? (
-          <div className="mushaf-search-empty-state">
-            <p className="mushaf-search-sub-hint">جارٍ تجهيز فهرس القرآن الكريم...</p>
-          </div>
-        ) : results.length === 0 ? (
-          <div className="mushaf-search-empty-state">
-            <p className="mushaf-search-hint-title">لا توجد نتائج مطابقة لـ «{trimmedQuery}»</p>
-            <p className="mushaf-search-sub-hint">
-              جرّب كتابة كلمة أبسط بدون تشكيل أو البحث باسم السورة أو رقم الصفحة
-            </p>
-          </div>
-        ) : (
-          <div ref={resultsRef} className="mushaf-search-results" role="listbox" aria-label="نتائج البحث">
-            <div className="mushaf-search-count-bar">
-              <span>{toArabicDigits(results.length)} نتيجة مطابقة</span>
-              <span className="mushaf-search-kbd-hint" aria-hidden="true">
-                <CornerDownLeft className="w-3 h-3" />
-                <span>للانتقال</span>
-              </span>
-            </div>
-            {results.map((item, idx) => (
-              <button
-                key={item.id}
-                type="button"
-                role="option"
-                data-result-index={idx}
-                aria-selected={idx === activeIdx}
-                className={`mushaf-search-result-row ${idx === activeIdx ? 'is-active' : ''}`}
-                onMouseEnter={() => setActiveIdx(idx)}
-                onClick={() => {
-                  onSelectResult(item);
-                  onClose();
-                }}
-              >
-                <div className="mushaf-search-result-top">
-                  <div className="mushaf-search-result-title-group">
-                    <span className={`mushaf-search-kind-badge is-${item.kind}`}>
-                      {renderResultKindIcon(item.kind)}
-                      <span>{getResultKindLabel(item.kind)}</span>
-                    </span>
-                    <span className="mushaf-search-result-title">{item.title}</span>
-                  </div>
-                  <span className="mushaf-search-result-meta">{item.subtitle}</span>
-                </div>
-                {item.snippet && (
-                  <p className="mushaf-search-result-snippet">
-                    {renderHighlightedSnippet(item.snippet, trimmedQuery)}
-                  </p>
-                )}
-              </button>
-            ))}
-          </div>
+          )
         )}
       </div>
     </div>,

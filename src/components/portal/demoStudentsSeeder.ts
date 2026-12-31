@@ -1,7 +1,14 @@
 import {
+  collection,
   doc,
+  getDoc,
+  getDocs,
+  limit,
+  query,
   serverTimestamp,
   writeBatch,
+  type DocumentData,
+  type DocumentSnapshot,
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../../firebase/config';
 import {
@@ -17,6 +24,7 @@ import { getTodayDayId } from './portalScheduleUtils';
 
 export const DEMO_STUDENT_PREFIX = 'demo_stu_';
 export const DEMO_SCHEDULE_PREFIX = 'demo_sch_';
+export const SINGLE_DEMO_MEETING_URL = 'https://meet.google.com/oow-ibuu-nez';
 
 interface DemoWeeklySlot {
   day: ScheduleDayId;
@@ -39,6 +47,7 @@ interface DemoStudentBlueprint {
   note: string;
 }
 
+// Single dedicated demo student for clean, distraction-free testing across all 3 portals
 const DEMO_BLUEPRINTS: ReadonlyArray<DemoStudentBlueprint> = [
   {
     index: 1,
@@ -57,83 +66,7 @@ const DEMO_BLUEPRINTS: ReadonlyArray<DemoStudentBlueprint> = [
       { day: 'monday', startTime: '16:00' },
       { day: 'wednesday', startTime: '16:00' },
     ],
-    note: 'طالب تجريبي لاختبار الجدول والتقارير والرواتب',
-  },
-  {
-    index: 2,
-    name: 'مريم خالد (تجريبي)',
-    level: 'foundation',
-    goal: 'إتقان الحروف بالحركات والمدود',
-    mushafSurahId: 1,
-    mushafSurahName: 'الفاتحة',
-    mushafAyahNum: 1,
-    mushafPage: 1,
-    subjectKind: 'reading',
-    durationMin: 30,
-    offsetMinutesFromNow: 85,
-    weeklySlots: [
-      { day: 'sunday', startTime: '16:30' },
-      { day: 'tuesday', startTime: '16:30' },
-      { day: 'thursday', startTime: '16:30' },
-    ],
-    note: 'طالبة تجريبية لمسار التأسيس القرائي',
-  },
-  {
-    index: 3,
-    name: 'عمر محمود (تجريبي)',
-    level: 'memorization',
-    goal: 'إتمام سورة النبأ مع تطبيق أحكام النون الساكنة',
-    mushafSurahId: 78,
-    mushafSurahName: 'النبأ',
-    mushafAyahNum: 15,
-    mushafPage: 582,
-    subjectKind: 'tajweed',
-    durationMin: 45,
-    offsetMinutesFromNow: 150,
-    weeklySlots: [
-      { day: 'saturday', startTime: '17:30' },
-      { day: 'tuesday', startTime: '18:00' },
-      { day: 'friday', startTime: '15:30' },
-    ],
-    note: 'طالب تجريبي لاختبار الغياب والأعذار الشهرية',
-  },
-  {
-    index: 4,
-    name: 'سلمى كريم (تجريبي)',
-    level: 'memorization',
-    goal: 'تثبيت سورة الكهف وتصحيح التلاوة',
-    mushafSurahId: 18,
-    mushafSurahName: 'الكهف',
-    mushafAyahNum: 20,
-    mushafPage: 295,
-    subjectKind: 'mushaf',
-    durationMin: 30,
-    offsetMinutesFromNow: 210,
-    weeklySlots: [
-      { day: 'sunday', startTime: '18:00' },
-      { day: 'wednesday', startTime: '17:30' },
-      { day: 'friday', startTime: '17:00' },
-    ],
-    note: 'طالبة تجريبية لاختبار إلغاء الحصة وحساب الرصيد',
-  },
-  {
-    index: 5,
-    name: 'آدم طارق (تجريبي)',
-    level: 'foundation',
-    goal: 'تأسيس القراءة والتجويد الميسّر للأطفال',
-    mushafSurahId: 112,
-    mushafSurahName: 'الإخلاص',
-    mushafAyahNum: 1,
-    mushafPage: 604,
-    subjectKind: 'whiteboard',
-    durationMin: 30,
-    offsetMinutesFromNow: 270,
-    weeklySlots: [
-      { day: 'monday', startTime: '17:30' },
-      { day: 'thursday', startTime: '18:00' },
-      { day: 'friday', startTime: '18:30' },
-    ],
-    note: 'طالب تجريبي لاختبار السبورة ومتابعة التقدم',
+    note: 'طالب تجريبي',
   },
 ];
 
@@ -182,56 +115,63 @@ export function isDemoStudentId(id: string): boolean {
   return id.startsWith(DEMO_STUDENT_PREFIX);
 }
 
+export function isDemoStudentRecord(student: Pick<AcademyStudentRecord, 'id' | 'name'>): boolean {
+  return isDemoStudentId(student.id) || student.name.trim().endsWith('(تجريبي)');
+}
+
+function pickKeeperDemoStudent(students: AcademyStudentRecord[]): AcademyStudentRecord | null {
+  const demos = students.filter((s) => isDemoStudentRecord(s));
+  if (demos.length === 0) return null;
+  const indexOne = demos.find((s) => extractDemoIndex(s.id) === 1);
+  return indexOne ?? demos[0];
+}
+
 export function isDemoScheduleId(id: string): boolean {
   return id.startsWith(DEMO_SCHEDULE_PREFIX);
 }
 
-export function buildDemoMeetingUrl(index: number): string {
-  return `https://meet.jit.si/HaqqTilawatihiDemo${Math.max(1, index)}`;
+export function buildDemoMeetingUrl(_index = 1): string {
+  return SINGLE_DEMO_MEETING_URL;
 }
 
 export function hasAnyDemoStudents(students: AcademyStudentRecord[]): boolean {
-  return students.some((s) => isDemoStudentId(s.id));
+  return students.some((s) => isDemoStudentRecord(s));
+}
+
+export function hasAnyDemoSchedules(schedules: AcademyScheduleRecord[]): boolean {
+  return schedules.some((s) => isDemoScheduleId(s.id) || isDemoStudentId(s.studentId));
+}
+
+export function hasExtraDemoStudents(students: AcademyStudentRecord[]): boolean {
+  return students.filter((s) => isDemoStudentRecord(s)).length > 1;
 }
 
 export function hasMissingDemoMeetingLinks(students: AcademyStudentRecord[]): boolean {
-  return students.some(
-    (s) => isDemoStudentId(s.id) && s.status === 'active' && !s.meetingUrl?.trim()
-  );
+  if (hasExtraDemoStudents(students)) return true;
+  const keeper = pickKeeperDemoStudent(students);
+  if (!keeper) return false;
+  return keeper.status !== 'active' || keeper.meetingUrl?.trim() !== SINGLE_DEMO_MEETING_URL;
 }
 
 export function hasMissingDemoWeeklySchedules(
   existingStudents: AcademyStudentRecord[],
   existingSchedules: AcademyScheduleRecord[]
 ): boolean {
-  const demoByIndex = new Map<number, AcademyStudentRecord>();
-  for (const stu of existingStudents) {
-    const idx = extractDemoIndex(stu.id);
-    if (idx !== null && !demoByIndex.has(idx)) {
-      demoByIndex.set(idx, stu);
-    }
-  }
-  if (demoByIndex.size === 0) return false;
+  const keeper = pickKeeperDemoStudent(existingStudents);
+  if (!keeper) return false;
 
-  const daysByStudentId = new Map<string, Set<ScheduleDayId>>();
+  const days = new Set<ScheduleDayId>();
   for (const sch of existingSchedules) {
-    let set = daysByStudentId.get(sch.studentId);
-    if (!set) {
-      set = new Set<ScheduleDayId>();
-      daysByStudentId.set(sch.studentId, set);
+    if (sch.studentId === keeper.id) {
+      days.add(sch.day);
     }
-    set.add(sch.day);
   }
 
   const todayId = getTodayDayId();
-  for (const bp of DEMO_BLUEPRINTS) {
-    const stu = demoByIndex.get(bp.index);
-    if (!stu) continue;
-    const days = daysByStudentId.get(stu.id);
-    if (!days || !days.has(todayId)) return true;
-    for (const slot of bp.weeklySlots) {
-      if (!days.has(slot.day)) return true;
-    }
+  const bp = DEMO_BLUEPRINTS[0];
+  if (!days.has(todayId)) return true;
+  for (const slot of bp.weeklySlots) {
+    if (!days.has(slot.day)) return true;
   }
   return false;
 }
@@ -241,159 +181,320 @@ export async function seedDemoStudentsWithTodaySchedule(opts: {
   teacherName: string;
   teacherUid: string;
   actorEmail: string;
+  role?: 'admin' | 'teacher';
   existingStudents: AcademyStudentRecord[];
   existingSchedules: AcademyScheduleRecord[];
-}): Promise<{ studentsCreated: number; schedulesCreated: number; linksUpdated: number }> {
+  existingSessionLogs?: AcademySessionLogRecord[];
+}): Promise<{
+  studentsCreated: number;
+  studentsDeleted: number;
+  schedulesCreated: number;
+  linksUpdated: number;
+}> {
   const defaultTeacherEmail = normalizeEmail(opts.teacherEmail);
   const actorEmail = normalizeEmail(opts.actorEmail) || PRIMARY_ADMIN_EMAIL;
   const defaultTeacherName = (opts.teacherName || 'المعلم').trim().slice(0, 120);
   const defaultTeacherUid = (opts.teacherUid || '').trim().slice(0, 128);
   const todayId = getTodayDayId();
+  const bp = DEMO_BLUEPRINTS[0];
+  const isAdminActor = opts.role === 'admin';
 
-  // Check existence purely from already-loaded state (avoids getDoc on non-existent docs,
-  // which Firestore denies for teachers because resource == null on academyStudents allow get)
-  const existingStudentIds = new Set(opts.existingStudents.map((s) => s.id));
-  const existingScheduleIds = new Set(opts.existingSchedules.map((s) => s.id));
-  const existingDemoByIndex = new Map<number, AcademyStudentRecord>();
-  for (const stu of opts.existingStudents) {
-    const idx = extractDemoIndex(stu.id);
-    if (idx !== null && !existingDemoByIndex.has(idx)) {
-      existingDemoByIndex.set(idx, stu);
+  // Fetch fresh live lists when Admin runs consolidation so unloaded React snapshots
+  // can never cause stale set() collisions against already-existing Firestore docs.
+  let liveStudents: AcademyStudentRecord[] = opts.existingStudents;
+  let liveSchedules: AcademyScheduleRecord[] = opts.existingSchedules;
+
+  if (isAdminActor) {
+    try {
+      const [studentsSnap, schedulesSnap] = await Promise.all([
+        getDocs(query(collection(db, 'academyStudents'), limit(250))),
+        getDocs(query(collection(db, 'academySchedules'), limit(250))),
+      ]);
+      liveStudents = studentsSnap.docs.map((d) => ({
+        ...(d.data() as AcademyStudentRecord),
+        id: d.id,
+      }));
+      liveSchedules = schedulesSnap.docs.map((d) => ({
+        ...(d.data() as AcademyScheduleRecord),
+        id: d.id,
+      }));
+    } catch {
+      // Fall back to provided state if live query is transiently unavailable
     }
   }
 
-  const scheduledDaysByStudentId = new Map<string, Set<ScheduleDayId>>();
-  for (const sch of opts.existingSchedules) {
-    let set = scheduledDaysByStudentId.get(sch.studentId);
-    if (!set) {
-      set = new Set<ScheduleDayId>();
-      scheduledDaysByStudentId.set(sch.studentId, set);
-    }
-    set.add(sch.day);
+  const keeper = pickKeeperDemoStudent(liveStudents);
+  const resolvedTeacherEmail =
+    defaultTeacherEmail || normalizeEmail(keeper?.teacherEmail || '') || actorEmail;
+  if (!resolvedTeacherEmail) {
+    return { studentsCreated: 0, studentsDeleted: 0, schedulesCreated: 0, linksUpdated: 0 };
+  }
+
+  const resolvedTeacherName = defaultTeacherName || keeper?.teacherName || 'المعلم';
+  const resolvedStudentName = (keeper?.name || bp.name).trim().slice(0, 120);
+  const defaultIds = buildDemoIdsForTeacher(resolvedTeacherEmail, bp.index);
+  const keeperId = keeper ? keeper.id : defaultIds.studentId;
+  const baseScheduleId =
+    keeper && isDemoStudentId(keeper.id)
+      ? keeper.id.replace(DEMO_STUDENT_PREFIX, DEMO_SCHEDULE_PREFIX)
+      : defaultIds.scheduleId;
+
+  const targetScheduleIds = [
+    ...bp.weeklySlots.map((slot) => `${baseScheduleId}_${slot.day}`),
+    baseScheduleId,
+  ];
+  const targetScheduleIdSet = new Set(targetScheduleIds);
+
+  // Point-check exact target docs in Firestore so existing docs ALWAYS use update()
+  // (preserving createdAt & createdBy) and missing docs ALWAYS use set() (allow create).
+  const keeperRef = doc(db, 'academyStudents', keeperId);
+  let keeperSnap: DocumentSnapshot<DocumentData> | null = null;
+  const targetSnapById = new Map<string, DocumentSnapshot<DocumentData>>();
+
+  try {
+    const [kSnap, ...sSnaps] = await Promise.all([
+      getDoc(keeperRef),
+      ...targetScheduleIds.map((id) => getDoc(doc(db, 'academySchedules', id))),
+    ]);
+    keeperSnap = kSnap;
+    targetScheduleIds.forEach((id, idx) => {
+      targetSnapById.set(id, sSnaps[idx]);
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, 'academyStudents/demo_batch');
   }
 
   const batch = writeBatch(db);
   let studentsCreated = 0;
+  let studentsDeleted = 0;
   let schedulesCreated = 0;
   let linksUpdated = 0;
+  let opsCount = 0;
 
-  const fallbackSlots = ['14:00', '15:30', '17:00', '18:30', '20:00'];
-  const nowMinutes = new Date().getHours() * 60 + new Date().getMinutes();
+  // 1. Remove any extra legacy demo students (> 1) so ONLY one clean demo student remains
+  const deletedStudentIds = new Set<string>();
+  for (const stu of liveStudents) {
+    if (isDemoStudentRecord(stu) && stu.id !== keeperId) {
+      deletedStudentIds.add(stu.id);
+      batch.delete(doc(db, 'academyStudents', stu.id));
+      studentsDeleted += 1;
+      opsCount += 1;
+    }
+  }
 
-  DEMO_BLUEPRINTS.forEach((bp, idx) => {
-    const defaultIds = buildDemoIdsForTeacher(defaultTeacherEmail, bp.index);
-    const matchedExisting = existingDemoByIndex.get(bp.index);
+  // 2. Clean up non-target orphan schedules & align keeper's other schedules
+  const keeperDays = new Set<ScheduleDayId>();
+  for (const sch of liveSchedules) {
+    if (targetScheduleIdSet.has(sch.id)) {
+      // Handled exclusively in the deterministic upsert section below to avoid double writes
+      continue;
+    }
+    if (
+      deletedStudentIds.has(sch.studentId) ||
+      (isDemoScheduleId(sch.id) && sch.studentId !== keeperId)
+    ) {
+      batch.delete(doc(db, 'academySchedules', sch.id));
+      opsCount += 1;
+      continue;
+    }
+    if (sch.studentId === keeperId) {
+      keeperDays.add(sch.day);
+      if (
+        normalizeEmail(sch.teacherEmail) !== resolvedTeacherEmail ||
+        sch.teacherName !== resolvedTeacherName ||
+        sch.studentName !== resolvedStudentName
+      ) {
+        batch.update(doc(db, 'academySchedules', sch.id), {
+          studentName: resolvedStudentName,
+          teacherEmail: resolvedTeacherEmail,
+          teacherName: resolvedTeacherName,
+          updatedAt: serverTimestamp(),
+        });
+        linksUpdated += 1;
+        opsCount += 1;
+      }
+    }
+  }
 
-    const studentId = matchedExisting ? matchedExisting.id : defaultIds.studentId;
-    const baseScheduleId = matchedExisting
-      ? matchedExisting.id.replace(DEMO_STUDENT_PREFIX, DEMO_SCHEDULE_PREFIX)
-      : defaultIds.scheduleId;
-    const resolvedTeacherEmail = matchedExisting?.teacherEmail
-      ? normalizeEmail(matchedExisting.teacherEmail)
-      : defaultTeacherEmail;
-    const resolvedTeacherName = (matchedExisting?.teacherName || defaultTeacherName).trim().slice(0, 120);
-    const resolvedStudentName = matchedExisting?.name || bp.name;
-    const demoMeetingUrl = buildDemoMeetingUrl(bp.index);
+  // 3. Delete session logs belonging to deleted extra demo students
+  if (isAdminActor && opts.existingSessionLogs && deletedStudentIds.size > 0) {
+    for (const log of opts.existingSessionLogs) {
+      if (deletedStudentIds.has(log.studentId)) {
+        batch.delete(doc(db, 'academySessionLogs', log.id));
+        opsCount += 1;
+      }
+    }
+  }
 
-    if (!matchedExisting && !existingStudentIds.has(studentId)) {
-      batch.set(doc(db, 'academyStudents', studentId), {
-        id: studentId,
-        name: bp.name,
-        studentEmail: '',
-        teacherEmail: defaultTeacherEmail,
-        teacherName: defaultTeacherName,
+  // 4. Upsert the single keeper demo student safely (create vs update)
+  if (!keeperSnap || !keeperSnap.exists()) {
+    batch.set(keeperRef, {
+      id: keeperId,
+      name: bp.name,
+      studentEmail: '',
+      teacherEmail: resolvedTeacherEmail,
+      teacherName: resolvedTeacherName,
+      teacherUid: defaultTeacherUid,
+      level: bp.level,
+      goal: bp.goal,
+      notes: bp.note,
+      status: 'active',
+      meetingUrl: SINGLE_DEMO_MEETING_URL,
+      mushafSurahId: bp.mushafSurahId,
+      mushafSurahName: bp.mushafSurahName,
+      mushafAyahNum: bp.mushafAyahNum,
+      mushafPage: bp.mushafPage,
+      createdBy: actorEmail,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    studentsCreated += 1;
+    opsCount += 1;
+  } else {
+    const existingData = keeperSnap.data();
+    const needsKeeperUpdate =
+      String(existingData.meetingUrl || '').trim() !== SINGLE_DEMO_MEETING_URL ||
+      existingData.status !== 'active' ||
+      normalizeEmail(String(existingData.teacherEmail || '')) !== resolvedTeacherEmail ||
+      String(existingData.teacherName || '') !== resolvedTeacherName ||
+      String(existingData.teacherUid || '') !== defaultTeacherUid;
+    if (needsKeeperUpdate) {
+      batch.update(keeperRef, {
+        teacherEmail: resolvedTeacherEmail,
+        teacherName: resolvedTeacherName,
         teacherUid: defaultTeacherUid,
-        level: bp.level,
-        goal: bp.goal,
-        notes: bp.note,
+        meetingUrl: SINGLE_DEMO_MEETING_URL,
         status: 'active',
-        meetingUrl: demoMeetingUrl,
-        mushafSurahId: bp.mushafSurahId,
-        mushafSurahName: bp.mushafSurahName,
-        mushafAyahNum: bp.mushafAyahNum,
-        mushafPage: bp.mushafPage,
-        createdBy: actorEmail,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-      studentsCreated += 1;
-    } else if (matchedExisting && !matchedExisting.meetingUrl?.trim()) {
-      batch.update(doc(db, 'academyStudents', studentId), {
-        meetingUrl: demoMeetingUrl,
         updatedAt: serverTimestamp(),
       });
       linksUpdated += 1;
+      opsCount += 1;
     }
+  }
 
-    let studentDays = scheduledDaysByStudentId.get(studentId);
-    if (!studentDays) {
-      studentDays = new Set<ScheduleDayId>();
-      scheduledDaysByStudentId.set(studentId, studentDays);
-    }
+  const nowMinutes = new Date().getHours() * 60 + new Date().getMinutes();
 
-    for (const slot of bp.weeklySlots) {
-      const slotScheduleId = `${baseScheduleId}_${slot.day}`;
-      if (!existingScheduleIds.has(slotScheduleId) && !studentDays.has(slot.day)) {
-        const isTodaySlot = slot.day === todayId;
-        const startTime =
-          isTodaySlot && nowMinutes < 19 * 60
-            ? computeStartTime(bp.offsetMinutesFromNow)
-            : slot.startTime;
-        batch.set(doc(db, 'academySchedules', slotScheduleId), {
-          id: slotScheduleId,
-          studentId,
+  // 5. Upsert deterministic weekly schedule slots (update if existing, set only if absent)
+  for (const slot of bp.weeklySlots) {
+    const slotScheduleId = `${baseScheduleId}_${slot.day}`;
+    const slotRef = doc(db, 'academySchedules', slotScheduleId);
+    const slotSnap = targetSnapById.get(slotScheduleId);
+    const isTodaySlot = slot.day === todayId;
+    const startTime =
+      isTodaySlot && nowMinutes < 19 * 60
+        ? computeStartTime(bp.offsetMinutesFromNow)
+        : slot.startTime;
+
+    if (slotSnap && slotSnap.exists()) {
+      const data = slotSnap.data();
+      keeperDays.add(slot.day);
+      const needsSlotUpdate =
+        data.studentId !== keeperId ||
+        data.studentName !== resolvedStudentName ||
+        normalizeEmail(String(data.teacherEmail || '')) !== resolvedTeacherEmail ||
+        data.teacherName !== resolvedTeacherName ||
+        data.day !== slot.day;
+      if (needsSlotUpdate) {
+        batch.update(slotRef, {
+          studentId: keeperId,
           studentName: resolvedStudentName,
           studentEmail: '',
           teacherEmail: resolvedTeacherEmail,
           teacherName: resolvedTeacherName,
           day: slot.day,
-          startTime,
+          startTime: String(data.startTime || startTime),
           durationMin: bp.durationMin,
           subjectKind: bp.subjectKind,
           note: 'موعد تجريبي أسبوعي — يمكنك تعديله أو حذفه',
           status: 'scheduled',
-          createdBy: actorEmail,
-          createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         });
-        studentDays.add(slot.day);
-        schedulesCreated += 1;
+        linksUpdated += 1;
+        opsCount += 1;
       }
-    }
-
-    // Ensure every demo student can also be tested quickly on today's view if not already scheduled today
-    if (!studentDays.has(todayId) && !existingScheduleIds.has(baseScheduleId)) {
-      const startTime =
-        nowMinutes < 19 * 60 ? computeStartTime(bp.offsetMinutesFromNow) : fallbackSlots[idx];
-      batch.set(doc(db, 'academySchedules', baseScheduleId), {
-        id: baseScheduleId,
-        studentId,
+    } else if (!keeperDays.has(slot.day)) {
+      batch.set(slotRef, {
+        id: slotScheduleId,
+        studentId: keeperId,
         studentName: resolvedStudentName,
         studentEmail: '',
         teacherEmail: resolvedTeacherEmail,
         teacherName: resolvedTeacherName,
-        day: todayId,
+        day: slot.day,
         startTime,
         durationMin: bp.durationMin,
         subjectKind: bp.subjectKind,
-        note: 'موعد تجريبي — يمكنك تعديله أو حذفه',
+        note: 'موعد تجريبي أسبوعي — يمكنك تعديله أو حذفه',
         status: 'scheduled',
         createdBy: actorEmail,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
-      studentDays.add(todayId);
+      keeperDays.add(slot.day);
       schedulesCreated += 1;
+      opsCount += 1;
     }
-  });
+  }
 
-  if (studentsCreated === 0 && schedulesCreated === 0 && linksUpdated === 0) {
-    return { studentsCreated: 0, schedulesCreated: 0, linksUpdated: 0 };
+  // 6. Clean up any legacy duplicate baseScheduleId since all 7 daily slots already cover today
+  const baseRef = doc(db, 'academySchedules', baseScheduleId);
+  const baseSnap = targetSnapById.get(baseScheduleId);
+  const todayStartTime =
+    nowMinutes < 19 * 60 ? computeStartTime(bp.offsetMinutesFromNow) : '16:00';
+
+  if (!keeperDays.has(todayId)) {
+    if (baseSnap && baseSnap.exists()) {
+      batch.update(baseRef, {
+        studentId: keeperId,
+        studentName: resolvedStudentName,
+        studentEmail: '',
+        teacherEmail: resolvedTeacherEmail,
+        teacherName: resolvedTeacherName,
+        day: todayId,
+        startTime: todayStartTime,
+        durationMin: bp.durationMin,
+        subjectKind: bp.subjectKind,
+        note: 'موعد تجريبي يومي — يمكنك تعديله أو حذفه',
+        status: 'scheduled',
+        updatedAt: serverTimestamp(),
+      });
+      linksUpdated += 1;
+      opsCount += 1;
+    } else {
+      batch.set(baseRef, {
+        id: baseScheduleId,
+        studentId: keeperId,
+        studentName: resolvedStudentName,
+        studentEmail: '',
+        teacherEmail: resolvedTeacherEmail,
+        teacherName: resolvedTeacherName,
+        day: todayId,
+        startTime: todayStartTime,
+        durationMin: bp.durationMin,
+        subjectKind: bp.subjectKind,
+        note: 'موعد تجريبي يومي — يمكنك تعديله أو حذفه',
+        status: 'scheduled',
+        createdBy: actorEmail,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      schedulesCreated += 1;
+      opsCount += 1;
+    }
+    keeperDays.add(todayId);
+  } else if (baseSnap && baseSnap.exists()) {
+    // Today is already covered by its dedicated daily slot; remove legacy baseScheduleId to prevent duplicate rows
+    batch.delete(baseRef);
+    opsCount += 1;
+  }
+
+  if (opsCount === 0) {
+    return { studentsCreated: 0, studentsDeleted: 0, schedulesCreated: 0, linksUpdated: 0 };
   }
 
   try {
     await batch.commit();
-    return { studentsCreated, schedulesCreated, linksUpdated };
+    return { studentsCreated, studentsDeleted, schedulesCreated, linksUpdated };
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, 'academyStudents/demo_batch');
   }
@@ -405,60 +506,23 @@ export async function linkDemoStudentsForAdmin(opts: {
   teacherUid: string;
   existingStudents: AcademyStudentRecord[];
   existingSchedules: AcademyScheduleRecord[];
-}): Promise<{ studentsUpdated: number; schedulesUpdated: number }> {
-  const cleanEmail = normalizeEmail(opts.teacherEmail);
-  const cleanName = (opts.teacherName || 'الإدارة').trim().slice(0, 120);
-  const cleanUid = (opts.teacherUid || '').trim().slice(0, 128);
-  const batch = writeBatch(db);
-  let studentsUpdated = 0;
-  let schedulesUpdated = 0;
-
-  const demoStudentIds = new Set<string>();
-  opts.existingStudents.forEach((stu, i) => {
-    if (!isDemoStudentId(stu.id)) return;
-    demoStudentIds.add(stu.id);
-    const idx = extractDemoIndex(stu.id) ?? i + 1;
-    const nextMeetingUrl = stu.meetingUrl?.trim() || buildDemoMeetingUrl(idx);
-    const needsUpdate =
-      normalizeEmail(stu.teacherEmail) !== cleanEmail ||
-      stu.teacherName !== cleanName ||
-      !stu.meetingUrl?.trim() ||
-      stu.status !== 'active';
-    if (needsUpdate) {
-      batch.update(doc(db, 'academyStudents', stu.id), {
-        teacherEmail: cleanEmail,
-        teacherName: cleanName,
-        teacherUid: cleanUid,
-        meetingUrl: nextMeetingUrl,
-        status: 'active',
-        updatedAt: serverTimestamp(),
-      });
-      studentsUpdated += 1;
-    }
+  existingSessionLogs?: AcademySessionLogRecord[];
+}): Promise<{ studentsUpdated: number; studentsDeleted: number; schedulesUpdated: number }> {
+  const result = await seedDemoStudentsWithTodaySchedule({
+    teacherEmail: opts.teacherEmail,
+    teacherName: opts.teacherName,
+    teacherUid: opts.teacherUid,
+    actorEmail: opts.teacherEmail,
+    role: 'admin',
+    existingStudents: opts.existingStudents,
+    existingSchedules: opts.existingSchedules,
+    existingSessionLogs: opts.existingSessionLogs,
   });
-
-  opts.existingSchedules.forEach((sch) => {
-    if (!isDemoScheduleId(sch.id) && !demoStudentIds.has(sch.studentId)) return;
-    if (normalizeEmail(sch.teacherEmail) !== cleanEmail || sch.teacherName !== cleanName) {
-      batch.update(doc(db, 'academySchedules', sch.id), {
-        teacherEmail: cleanEmail,
-        teacherName: cleanName,
-        updatedAt: serverTimestamp(),
-      });
-      schedulesUpdated += 1;
-    }
-  });
-
-  if (studentsUpdated === 0 && schedulesUpdated === 0) {
-    return { studentsUpdated: 0, schedulesUpdated: 0 };
-  }
-
-  try {
-    await batch.commit();
-    return { studentsUpdated, schedulesUpdated };
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, 'academyStudents/demo_link');
-  }
+  return {
+    studentsUpdated: result.studentsCreated + result.linksUpdated,
+    studentsDeleted: result.studentsDeleted,
+    schedulesUpdated: result.schedulesCreated,
+  };
 }
 
 export async function deleteDemoStudentsAndSchedules(opts: {
@@ -467,24 +531,45 @@ export async function deleteDemoStudentsAndSchedules(opts: {
   existingSchedules: AcademyScheduleRecord[];
   existingSessionLogs?: AcademySessionLogRecord[];
 }): Promise<number> {
+  let liveStudents: AcademyStudentRecord[] = opts.existingStudents;
+  let liveSchedules: AcademyScheduleRecord[] = opts.existingSchedules;
+
+  if (opts.role === 'admin') {
+    try {
+      const [studentsSnap, schedulesSnap] = await Promise.all([
+        getDocs(query(collection(db, 'academyStudents'), limit(250))),
+        getDocs(query(collection(db, 'academySchedules'), limit(250))),
+      ]);
+      liveStudents = studentsSnap.docs.map((d) => ({
+        ...(d.data() as AcademyStudentRecord),
+        id: d.id,
+      }));
+      liveSchedules = schedulesSnap.docs.map((d) => ({
+        ...(d.data() as AcademyScheduleRecord),
+        id: d.id,
+      }));
+    } catch {
+      // Fall back to provided state if live query is transiently unavailable
+    }
+  }
+
   const batch = writeBatch(db);
   let deleted = 0;
 
   const demoStudentIds = new Set<string>();
-  for (const stu of opts.existingStudents) {
-    if (isDemoStudentId(stu.id)) {
+  for (const stu of liveStudents) {
+    if (isDemoStudentRecord(stu)) {
       demoStudentIds.add(stu.id);
       batch.delete(doc(db, 'academyStudents', stu.id));
       deleted += 1;
     }
   }
-  for (const sch of opts.existingSchedules) {
-    if (isDemoScheduleId(sch.id) || demoStudentIds.has(sch.studentId)) {
+  for (const sch of liveSchedules) {
+    if (isDemoScheduleId(sch.id) || isDemoStudentId(sch.studentId) || demoStudentIds.has(sch.studentId)) {
       batch.delete(doc(db, 'academySchedules', sch.id));
       deleted += 1;
     }
   }
-  // Admin can also clean up session logs attached to demo students
   if (opts.role === 'admin' && opts.existingSessionLogs) {
     for (const log of opts.existingSessionLogs) {
       if (isDemoStudentId(log.studentId) || demoStudentIds.has(log.studentId)) {

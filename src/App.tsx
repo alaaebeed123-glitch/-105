@@ -10,10 +10,15 @@ import { CloudAuthButton } from './firebase/CloudAuthButton';
 import { useFirebaseAuth } from './firebase/FirebaseProvider';
 import { AcademyAuthGate } from './components/auth/AcademyAuthGate';
 import { AcademyLandingPage } from './components/landing/AcademyLandingPage';
-import { AdminPortal } from './components/portal/AdminPortal';
-import { TeacherPortal } from './components/portal/TeacherPortal';
-import { StudentPortal } from './components/portal/StudentPortal';
-import { DEMO_STUDENT_PREFIX } from './components/portal/demoStudentsSeeder';
+import { AdminPortal, type AdminPortalSection } from './components/portal/AdminPortal';
+import { TeacherPortal, type TeacherPortalSection } from './components/portal/TeacherPortal';
+import { StudentPortal, type StudentPortalSection } from './components/portal/StudentPortal';
+import {
+  DEMO_STUDENT_PREFIX,
+  deleteDemoStudentsAndSchedules,
+  hasAnyDemoSchedules,
+  hasAnyDemoStudents,
+} from './components/portal/demoStudentsSeeder';
 import { SilkWaveBackground } from './components/SilkWaveBackground';
 import {
   AnnotationProvider,
@@ -91,6 +96,109 @@ const VIEW_PATHS: Record<AppView, string> = {
   lab: '/lab',
 };
 
+type PortalRoleMode = 'admin' | 'teacher' | 'student';
+
+interface AppHistorySnapshot {
+  view: AppView;
+  portal: PortalRoleMode;
+  section: string;
+  studentId: string | null;
+}
+
+const ADMIN_PORTAL_SECTIONS = new Set<AdminPortalSection>([
+  'overview',
+  'bookings',
+  'teachers',
+  'students',
+  'schedule',
+  'attendance',
+  'reports',
+  'checklists',
+  'brand',
+  'programs',
+]);
+
+const TEACHER_PORTAL_SECTIONS = new Set<TeacherPortalSection>([
+  'overview',
+  'earnings',
+  'programs',
+  'students',
+  'schedule',
+]);
+
+const STUDENT_PORTAL_SECTIONS = new Set<StudentPortalSection>([
+  'overview',
+  'schedule',
+  'reports',
+  'homework',
+  'programs',
+]);
+
+function sanitizeAdminSection(raw: string): AdminPortalSection {
+  return ADMIN_PORTAL_SECTIONS.has(raw as AdminPortalSection)
+    ? (raw as AdminPortalSection)
+    : 'overview';
+}
+
+function sanitizeTeacherSection(raw: string): TeacherPortalSection {
+  return TEACHER_PORTAL_SECTIONS.has(raw as TeacherPortalSection)
+    ? (raw as TeacherPortalSection)
+    : 'overview';
+}
+
+function sanitizeStudentSection(raw: string): StudentPortalSection {
+  return STUDENT_PORTAL_SECTIONS.has(raw as StudentPortalSection)
+    ? (raw as StudentPortalSection)
+    : 'overview';
+}
+
+function readSnapshotFromLocation(): AppHistorySnapshot {
+  if (typeof window === 'undefined') {
+    return { view: 'home', portal: 'admin', section: 'overview', studentId: null };
+  }
+  const view = getViewFromPathname(window.location.pathname);
+  const params = new URLSearchParams(window.location.search);
+  const portalParam = params.get('portal');
+  const portal: PortalRoleMode =
+    portalParam === 'teacher' || portalParam === 'student' ? portalParam : 'admin';
+  const rawSection = params.get('section') || (view === 'admin' ? 'teachers' : 'overview');
+  const rawStudent = params.get('student') || null;
+  return {
+    view,
+    portal,
+    section: rawSection,
+    studentId: rawSection === 'students' ? rawStudent : null,
+  };
+}
+
+function buildHistoryUrl(snapshot: AppHistorySnapshot, allowPortalParam: boolean): string {
+  if (snapshot.view !== 'home') {
+    return VIEW_PATHS[snapshot.view];
+  }
+  const params = new URLSearchParams();
+  if (allowPortalParam && snapshot.portal !== 'admin') {
+    params.set('portal', snapshot.portal);
+  }
+  if (snapshot.section && snapshot.section !== 'overview') {
+    params.set('section', snapshot.section);
+  }
+  if (snapshot.section === 'students' && snapshot.studentId) {
+    params.set('student', snapshot.studentId);
+  }
+  const qs = params.toString();
+  return qs ? `/?${qs}` : '/';
+}
+
+function snapshotsEqual(a: AppHistorySnapshot | null, b: AppHistorySnapshot): boolean {
+  if (!a) return false;
+  return (
+    a.view === b.view &&
+    a.portal === b.portal &&
+    a.section === b.section &&
+    (a.studentId ?? null) === (b.studentId ?? null)
+  );
+}
+
 const PROGRAM_SECTIONS: PlatformSectionItem[] = PROGRAM_CATALOG.map((item) => ({
   id: item.id,
   category: item.category,
@@ -148,6 +256,7 @@ function AppContent() {
     academyStudents,
     academyReports,
     academySchedules,
+    academySessionLogs,
   } = useFirebaseAuth();
   const { setPaletteOpen, setActiveTool } = useAnnotationActions();
 
@@ -155,22 +264,101 @@ function AppContent() {
   const isStudentRole = role === 'student';
   const isAdminRole = role === 'admin';
   const activeTeachingStudent = useActiveTeachingStudent();
-  const [portalInitialStudentId, setPortalInitialStudentId] = useState<string | null>(null);
-  const [adminPreviewPortal, setAdminPreviewPortal] = useState<'admin' | 'teacher' | 'student'>(
-    'admin'
+
+  const initialLocationSnapshot = useMemo(() => readSnapshotFromLocation(), []);
+  const [adminPreviewPortal, setAdminPreviewPortal] = useState<PortalRoleMode>(
+    () => initialLocationSnapshot.portal
+  );
+  const [portalSection, setPortalSection] = useState<string>(
+    () => initialLocationSnapshot.section
+  );
+  const [portalStudentId, setPortalStudentId] = useState<string | null>(
+    () => initialLocationSnapshot.studentId
   );
   const [adminPreviewStudentId, setAdminPreviewStudentId] = useState<string | null>(null);
+  const lastCommittedHistoryRef = useRef<AppHistorySnapshot | null>(null);
+
+  const commitHistorySnapshot = useCallback(
+    (snapshot: AppHistorySnapshot, mode: 'push' | 'replace' = 'push') => {
+      if (typeof window === 'undefined') return;
+      const normalized: AppHistorySnapshot = {
+        view: snapshot.view,
+        portal: isAdminRole ? snapshot.portal : isStudentRole ? 'student' : 'teacher',
+        section: snapshot.section || 'overview',
+        studentId: snapshot.section === 'students' ? (snapshot.studentId ?? null) : null,
+      };
+      if (mode === 'push' && snapshotsEqual(lastCommittedHistoryRef.current, normalized)) {
+        return;
+      }
+      const nextUrl = buildHistoryUrl(normalized, isAdminRole);
+      if (mode === 'replace') {
+        window.history.replaceState(normalized, '', nextUrl);
+      } else {
+        window.history.pushState(normalized, '', nextUrl);
+      }
+      lastCommittedHistoryRef.current = normalized;
+    },
+    [isAdminRole, isStudentRole]
+  );
 
   useEffect(() => {
     if (!isAuthorizedSession || isStudentRole) {
       clearActiveTeachingStudent();
-      setPortalInitialStudentId(null);
+      setPortalStudentId(null);
     }
     if (!isAdminRole) {
       setAdminPreviewPortal('admin');
       setAdminPreviewStudentId(null);
     }
   }, [isAuthorizedSession, isStudentRole, isAdminRole]);
+
+  // One-time cleanup: remove all legacy demo students & demo schedules so only real students remain.
+  const demoPurgedRef = useRef(false);
+  useEffect(() => {
+    if (!isAuthorizedSession || !isAdminRole || !user?.email) {
+      return;
+    }
+    if (demoPurgedRef.current) return;
+    const SENTINEL_KEY = 'haqq_purge_all_demos_v1';
+    try {
+      if (window.localStorage.getItem(SENTINEL_KEY) === 'done') {
+        demoPurgedRef.current = true;
+        return;
+      }
+    } catch {
+      // Ignore storage access errors
+    }
+    const hasDemosToDelete =
+      hasAnyDemoStudents(academyStudents) || hasAnyDemoSchedules(academySchedules);
+    if (!hasDemosToDelete) {
+      return;
+    }
+    demoPurgedRef.current = true;
+    void (async () => {
+      try {
+        await deleteDemoStudentsAndSchedules({
+          role: 'admin',
+          existingStudents: academyStudents,
+          existingSchedules: academySchedules,
+          existingSessionLogs: academySessionLogs,
+        });
+        try {
+          window.localStorage.setItem(SENTINEL_KEY, 'done');
+        } catch {
+          // Ignore storage errors
+        }
+      } catch {
+        // Allow retry if offline
+      }
+    })();
+  }, [
+    isAuthorizedSession,
+    isAdminRole,
+    user?.email,
+    academyStudents,
+    academySchedules,
+    academySessionLogs,
+  ]);
 
   // Sort demo students first for quick testing across all 3 portals
   const previewStudentOptions = useMemo(() => {
@@ -250,6 +438,17 @@ function AppContent() {
                   if (adminPreviewPortal !== opt.id) {
                     playTabSwitch();
                     setAdminPreviewPortal(opt.id);
+                    setPortalSection('overview');
+                    setPortalStudentId(null);
+                    commitHistorySnapshot(
+                      {
+                        view: 'home',
+                        portal: opt.id,
+                        section: 'overview',
+                        studentId: null,
+                      },
+                      'push'
+                    );
                   }
                 }}
                 className={`cursor-pointer whitespace-nowrap rounded-[9px] px-2.5 py-1 text-[11.5px] font-extrabold transition sm:px-3 sm:text-[12px] ${
@@ -270,6 +469,7 @@ function AppContent() {
     adminPreviewPortal,
     previewStudentOptions,
     effectivePreviewStudent?.id,
+    commitHistorySnapshot,
   ]);
   const [showLoginGate, setShowLoginGate] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
@@ -290,9 +490,7 @@ function AppContent() {
     }
   }, [pendingInviteToken]);
 
-  const [appView, setAppView] = useState<AppView>(() =>
-    typeof window !== 'undefined' ? getViewFromPathname(window.location.pathname) : 'home'
-  );
+  const [appView, setAppView] = useState<AppView>(() => initialLocationSnapshot.view);
   const [currentTopic, setCurrentTopic] = useState(() =>
     loadSavedString(TAJWEED_TOPIC_STORAGE_KEY, 'lathawiya', VALID_TAJWEED_TOPICS)
   );
@@ -337,23 +535,70 @@ function AppContent() {
     [isStudentRole]
   );
 
-  // Enforce strict role-based view boundaries
+  // Anchor initial browser history entry once authorized, and enforce strict role-based view boundaries
+  const historyAnchoredRef = useRef(false);
   useEffect(() => {
-    if (!isAuthorizedSession) return;
+    if (!isAuthorizedSession) {
+      historyAnchoredRef.current = false;
+      return;
+    }
+    const activePortal: PortalRoleMode = isAdminRole
+      ? adminPreviewPortal
+      : isStudentRole
+        ? 'student'
+        : 'teacher';
     if (isStudentRole && !STUDENT_ALLOWED_VIEWS.has(appView)) {
       setAppView('home');
-      if (typeof window !== 'undefined' && window.location.pathname !== '/') {
-        window.history.replaceState({ view: 'home' }, '', '/');
-      }
+      setPortalSection('overview');
+      setPortalStudentId(null);
+      commitHistorySnapshot(
+        { view: 'home', portal: 'student', section: 'overview', studentId: null },
+        'replace'
+      );
+      historyAnchoredRef.current = true;
       return;
     }
     if (!isAdminRole && appView === 'admin') {
       setAppView('home');
-      if (typeof window !== 'undefined' && window.location.pathname !== '/') {
-        window.history.replaceState({ view: 'home' }, '', '/');
-      }
+      setPortalSection('overview');
+      setPortalStudentId(null);
+      commitHistorySnapshot(
+        { view: 'home', portal: activePortal, section: 'overview', studentId: null },
+        'replace'
+      );
+      historyAnchoredRef.current = true;
+      return;
     }
-  }, [isAuthorizedSession, isStudentRole, isAdminRole, appView]);
+    if (!historyAnchoredRef.current) {
+      historyAnchoredRef.current = true;
+      const effectiveSection =
+        appView === 'admin'
+          ? 'teachers'
+          : activePortal === 'admin'
+            ? sanitizeAdminSection(portalSection)
+            : activePortal === 'student'
+              ? sanitizeStudentSection(portalSection)
+              : sanitizeTeacherSection(portalSection);
+      commitHistorySnapshot(
+        {
+          view: appView === 'admin' ? 'home' : appView,
+          portal: activePortal,
+          section: effectiveSection,
+          studentId: effectiveSection === 'students' ? portalStudentId : null,
+        },
+        'replace'
+      );
+    }
+  }, [
+    isAuthorizedSession,
+    isStudentRole,
+    isAdminRole,
+    adminPreviewPortal,
+    appView,
+    portalSection,
+    portalStudentId,
+    commitHistorySnapshot,
+  ]);
 
   const markViewMounted = useCallback((view: AppView) => {
     if (view === 'home' || view === 'admin') return;
@@ -434,6 +679,46 @@ function AppContent() {
     );
   }, [isAuthorizedSession, mountedViews.reading]);
 
+  const handlePortalNavigate = useCallback(
+    (nextSection: string, nextStudentId?: string | null) => {
+      const resolvedStudentId =
+        nextSection === 'students' ? (nextStudentId ?? null) : null;
+      const activePortal: PortalRoleMode = isAdminRole
+        ? adminPreviewPortal
+        : isStudentRole
+          ? 'student'
+          : 'teacher';
+      if (
+        appView === 'home' &&
+        portalSection === nextSection &&
+        (portalStudentId ?? null) === resolvedStudentId
+      ) {
+        return;
+      }
+      setAppView('home');
+      setPortalSection(nextSection);
+      setPortalStudentId(resolvedStudentId);
+      commitHistorySnapshot(
+        {
+          view: 'home',
+          portal: activePortal,
+          section: nextSection,
+          studentId: resolvedStudentId,
+        },
+        'push'
+      );
+    },
+    [
+      isAdminRole,
+      isStudentRole,
+      adminPreviewPortal,
+      appView,
+      portalSection,
+      portalStudentId,
+      commitHistorySnapshot,
+    ]
+  );
+
   const navigateView = (
     nextView: AppView,
     tajweedTopic?: string,
@@ -451,6 +736,8 @@ function AppContent() {
         studentKey?: string;
       };
       bookTarget?: { bookId: string; pageNum?: number };
+      portalSection?: string;
+      portalStudentId?: string | null;
     }
   ) => {
     if (tajweedTopic) {
@@ -492,8 +779,37 @@ function AppContent() {
         seq: bookTargetSeqRef.current,
       });
     }
-    if (nextView === appView) return;
-    if (nextView !== 'mushaf') {
+
+    const activePortal: PortalRoleMode = isAdminRole
+      ? adminPreviewPortal
+      : isStudentRole
+        ? 'student'
+        : 'teacher';
+    const normalizedView: AppView = nextView === 'admin' ? 'home' : nextView;
+    const targetSection =
+      nextView === 'admin'
+        ? 'teachers'
+        : options?.portalSection !== undefined
+          ? options.portalSection
+          : normalizedView === 'home'
+            ? 'overview'
+            : portalSection;
+    const targetStudentId =
+      options?.portalStudentId !== undefined
+        ? options.portalStudentId
+        : normalizedView === 'home'
+          ? null
+          : portalStudentId;
+
+    if (
+      normalizedView === appView &&
+      targetSection === portalSection &&
+      (targetStudentId ?? null) === (portalStudentId ?? null)
+    ) {
+      return;
+    }
+
+    if (normalizedView !== 'mushaf') {
       setMushafPresentationMode(false);
       setReturnToReportFromMushaf(false);
       if (document.fullscreenElement) {
@@ -501,13 +817,20 @@ function AppContent() {
       }
     }
     playTabSwitch();
-    setAppView(nextView);
-    if (typeof window !== 'undefined') {
-      const targetPath = VIEW_PATHS[nextView];
-      if (window.location.pathname !== targetPath) {
-        window.history.pushState({ view: nextView }, '', targetPath);
-      }
+    setAppView(normalizedView);
+    if (normalizedView === 'home') {
+      setPortalSection(targetSection);
+      setPortalStudentId(targetSection === 'students' ? (targetStudentId ?? null) : null);
     }
+    commitHistorySnapshot(
+      {
+        view: normalizedView,
+        portal: activePortal,
+        section: targetSection,
+        studentId: targetSection === 'students' ? (targetStudentId ?? null) : null,
+      },
+      'push'
+    );
     window.scrollTo({ top: 0, behavior: 'auto' });
   };
 
@@ -519,19 +842,75 @@ function AppContent() {
     });
   };
 
-  // Handle browser back/forward history
+  // Native Browser Back / Forward button steps cleanly through EVERY view, portal section, and student profile
   useEffect(() => {
-    function handlePopState() {
-      const viewFromUrl = getViewFromPathname(window.location.pathname);
-      if (viewFromUrl !== 'mushaf') {
+    function handlePopState(event: PopStateEvent) {
+      const rawState = event.state as Partial<AppHistorySnapshot> | null;
+      const fallback = readSnapshotFromLocation();
+      let nextView: AppView =
+        rawState && typeof rawState.view === 'string'
+          ? (rawState.view as AppView)
+          : fallback.view;
+      if (isStudentRole && !STUDENT_ALLOWED_VIEWS.has(nextView)) {
+        nextView = 'home';
+      }
+      if (!isAdminRole && nextView === 'admin') {
+        nextView = 'home';
+      }
+      const nextPortal: PortalRoleMode = isAdminRole
+        ? rawState?.portal === 'teacher' ||
+          rawState?.portal === 'student' ||
+          rawState?.portal === 'admin'
+          ? rawState.portal
+          : fallback.portal
+        : isStudentRole
+          ? 'student'
+          : 'teacher';
+      const rawSection =
+        typeof rawState?.section === 'string'
+          ? rawState.section
+          : nextView === 'admin'
+            ? 'teachers'
+            : fallback.section;
+      const nextSection =
+        nextPortal === 'admin'
+          ? sanitizeAdminSection(rawSection)
+          : nextPortal === 'student'
+            ? sanitizeStudentSection(rawSection)
+            : sanitizeTeacherSection(rawSection);
+      const nextStudentId =
+        nextSection === 'students'
+          ? typeof rawState?.studentId === 'string'
+            ? rawState.studentId
+            : rawState?.studentId === null
+              ? null
+              : fallback.studentId
+          : null;
+
+      const normalizedView: AppView = nextView === 'admin' ? 'home' : nextView;
+      if (normalizedView !== 'mushaf') {
         setMushafPresentationMode(false);
         setReturnToReportFromMushaf(false);
+        if (document.fullscreenElement) {
+          document.exitFullscreen?.().catch(() => {});
+        }
       }
-      setAppView(viewFromUrl);
+      if (isAdminRole) {
+        setAdminPreviewPortal(nextPortal);
+      }
+      setPortalSection(nextSection);
+      setPortalStudentId(nextStudentId);
+      setAppView(normalizedView);
+      lastCommittedHistoryRef.current = {
+        view: normalizedView,
+        portal: nextPortal,
+        section: nextSection,
+        studentId: nextStudentId,
+      };
     }
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
-  }, []);
+  }, [isAdminRole, isStudentRole]);
 
   const toggleMushafPresentation = () => {
     setMushafPresentationMode((prev) => {
@@ -679,8 +1058,9 @@ function AppContent() {
             adminPreviewPortal === 'teacher' ? (
               <TeacherPortal
                 headerAction={adminPortalSwitcher}
-                initialStudentId={portalInitialStudentId}
-                onClearInitialStudent={() => setPortalInitialStudentId(null)}
+                activeSection={sanitizeTeacherSection(portalSection)}
+                selectedStudentId={portalStudentId}
+                onNavigatePortal={(sec, stuId) => handlePortalNavigate(sec, stuId)}
                 onOpenProgram={(view, opts) =>
                   navigateView(view, opts?.tajweedTopic, {
                     tajweedTab: opts?.tajweedTab,
@@ -693,6 +1073,8 @@ function AppContent() {
             ) : adminPreviewPortal === 'student' ? (
               <StudentPortal
                 headerAction={adminPortalSwitcher}
+                activeSection={sanitizeStudentSection(portalSection)}
+                onNavigatePortal={(sec) => handlePortalNavigate(sec, null)}
                 previewStudent={effectivePreviewStudent}
                 previewReportsOverride={previewStudentReports}
                 previewSchedulesOverride={previewStudentSchedules}
@@ -708,9 +1090,11 @@ function AppContent() {
             ) : (
               <AdminPortal
                 headerAction={adminPortalSwitcher}
-                initialSection={appView === 'admin' ? 'teachers' : 'overview'}
-                initialStudentId={portalInitialStudentId}
-                onClearInitialStudent={() => setPortalInitialStudentId(null)}
+                activeSection={
+                  appView === 'admin' ? 'teachers' : sanitizeAdminSection(portalSection)
+                }
+                selectedStudentId={portalStudentId}
+                onNavigatePortal={(sec, stuId) => handlePortalNavigate(sec, stuId)}
                 onOpenProgram={(view, opts) =>
                   navigateView(view, opts?.tajweedTopic, {
                     tajweedTab: opts?.tajweedTab,
@@ -723,6 +1107,8 @@ function AppContent() {
             )
           ) : isStudentRole ? (
             <StudentPortal
+              activeSection={sanitizeStudentSection(portalSection)}
+              onNavigatePortal={(sec) => handlePortalNavigate(sec, null)}
               onOpenView={(view, opts) =>
                 navigateView(view, opts?.tajweedTopic, {
                   tajweedTab: opts?.tajweedTab,
@@ -734,8 +1120,9 @@ function AppContent() {
             />
           ) : (
             <TeacherPortal
-              initialStudentId={portalInitialStudentId}
-              onClearInitialStudent={() => setPortalInitialStudentId(null)}
+              activeSection={sanitizeTeacherSection(portalSection)}
+              selectedStudentId={portalStudentId}
+              onNavigatePortal={(sec, stuId) => handlePortalNavigate(sec, stuId)}
               onOpenProgram={(view, opts) =>
                 navigateView(view, opts?.tajweedTopic, {
                   tajweedTab: opts?.tajweedTab,
@@ -944,10 +1331,12 @@ function AppContent() {
             <span className="font-extrabold text-white">{activeTeachingStudent.name}</span>
             <button
               type="button"
-              onClick={() => {
-                setPortalInitialStudentId(activeTeachingStudent.id);
-                navigateView('home');
-              }}
+              onClick={() =>
+                navigateView('home', undefined, {
+                  portalSection: 'students',
+                  portalStudentId: activeTeachingStudent.id,
+                })
+              }
               className="cursor-pointer rounded-lg bg-white/15 px-2.5 py-0.5 text-[11.5px] font-extrabold text-white transition hover:bg-white/25"
             >
               ملف الطالب
