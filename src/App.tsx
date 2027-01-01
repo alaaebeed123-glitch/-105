@@ -1171,7 +1171,7 @@ function AppContent() {
               >
                 أكاديمية
               </span>
-              <SafaraTypographyLogo size="md" showEmblem showTagline={false} />
+              <SafaraTypographyLogo size="md" showTagline={false} />
             </button>
           </div>
 

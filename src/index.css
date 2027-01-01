@@ -36991,29 +36991,47 @@ body:has(.app-view-host.is-active .games-program-shell) #main-footer {
   }
 }
 
-/* Mobile portrait readability boost (phones only; desktop, tablet, landscape & captures untouched) */
+/* Mobile portrait readability & full-screen space optimization (phones only; desktop, tablet, landscape & captures untouched) */
 @media (max-width: 640px) and (orientation: portrait) {
+  #mushaf-standalone-shell > #sub-surah[data-variant="standalone"] .mushaf-page-sheet,
+  #mushaf-standalone-shell > #sub-surah[data-variant="standalone"] .mushaf-page-border-outer,
   #mushaf-standalone-shell > #sub-surah[data-variant="standalone"] .mushaf-page-border-inner:not(.is-report-capturing) {
-    padding: 0 max(4px, env(safe-area-inset-right, 0px)) max(4px, env(safe-area-inset-bottom, 0px)) max(4px, env(safe-area-inset-left, 0px)) !important;
+    height: 100svh !important;
+    height: 100dvh !important;
+    min-height: 100svh !important;
+    min-height: 100dvh !important;
+    max-height: 100svh !important;
+    max-height: 100dvh !important;
+  }
+
+  #mushaf-standalone-shell > #sub-surah[data-variant="standalone"] .mushaf-page-border-inner:not(.is-report-capturing) {
+    padding: 0 max(5px, env(safe-area-inset-right, 0px)) max(2px, env(safe-area-inset-bottom, 0px)) max(5px, env(safe-area-inset-left, 0px)) !important;
+  }
+
+  #mushaf-standalone-shell > #sub-surah[data-variant="standalone"] .mushaf-mobile-reader-bar {
+    height: calc(40px + max(2px, env(safe-area-inset-top, 0px))) !important;
+    min-height: calc(40px + max(2px, env(safe-area-inset-top, 0px))) !important;
+    max-height: calc(40px + max(2px, env(safe-area-inset-top, 0px))) !important;
+    padding: max(2px, env(safe-area-inset-top, 0px)) 2px 2px !important;
   }
 
   #mushaf-standalone-shell > #sub-surah[data-variant="standalone"] .mushaf-page-border-inner:not(.is-report-capturing) .mushaf-page-body,
   #mushaf-standalone-shell > #sub-surah[data-variant="standalone"] .mushaf-page-border-inner:not(.is-report-capturing) .mushaf-book-spread.is-single-page .mushaf-page-body {
-    margin: 1px 0 !important;
+    margin: 2px 0 0 !important;
   }
 
   #mushaf-standalone-shell > #sub-surah[data-variant="standalone"] .mushaf-page-border-inner:not(.is-report-capturing) .mushaf-line-row {
-    gap: 0.06em !important;
-    line-height: 1.38 !important;
-    -webkit-text-stroke: 0.32px currentColor;
+    gap: 0.06em;
+    line-height: 1.42 !important;
+    -webkit-text-stroke: 0.30px currentColor;
   }
 
   #mushaf-standalone-shell > #sub-surah[data-variant="standalone"] .mushaf-page-border-inner:not(.is-report-capturing) .mushaf-line-row.is-centered {
-    gap: 0.09em !important;
+    gap: 0.09em;
   }
 
   #mushaf-standalone-shell > #sub-surah[data-variant="standalone"] .mushaf-page-border-inner:not(.is-report-capturing) .mushaf-basmalah {
-    -webkit-text-stroke: 0.32px currentColor;
+    -webkit-text-stroke: 0.30px currentColor;
   }
 
   #mushaf-standalone-shell > #sub-surah[data-variant="standalone"] .mushaf-page-sheet[data-mushaf-theme="night"] .mushaf-page-border-inner:not(.is-report-capturing) .mushaf-line-row,
@@ -37022,10 +37040,10 @@ body:has(.app-view-host.is-active .games-program-shell) #main-footer {
   }
 
   #mushaf-standalone-shell > #sub-surah[data-variant="standalone"] .mushaf-page-border-inner:not(.is-report-capturing) .mushaf-page-footer {
-    height: 34px !important;
-    min-height: 34px !important;
-    max-height: 34px !important;
-    padding: 2px 0 4px !important;
+    height: 30px !important;
+    min-height: 30px !important;
+    max-height: 30px !important;
+    padding: 0 0 2px !important;
   }
 }
 

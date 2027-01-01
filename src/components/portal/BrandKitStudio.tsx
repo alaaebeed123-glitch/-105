@@ -12,13 +12,19 @@ import {
 } from 'lucide-react';
 import { domToCanvas } from 'modern-screenshot';
 import { jsPDF } from 'jspdf';
-import { HaqqShaddahEmblem, SafaraTypographyLogo } from '../SafaraTypographyLogo';
+import {
+  FathaMark,
+  HaqqMushafIcon,
+  SafaraTypographyLogo,
+  ShaddaFathaMark,
+} from '../SafaraTypographyLogo';
 import { SilkWaveBackground } from '../SilkWaveBackground';
 import { DEFAULT_ACADEMY_WHATSAPP_DISPLAY } from '../../config/academyContact';
 import { playTabSwitch } from '../../utils/feedbackEffects';
 
 type BrandTab = 'avatar' | 'logos' | 'certificate' | 'social' | 'guidelines';
 type AvatarPreset = 'silk' | 'navy' | 'light';
+type AvatarMode = 'stacked' | 'stacked-right';
 type CertPresetId = 'quran' | 'competition' | 'habits' | 'tajweed';
 type SocialTemplate = 'verse' | 'feature' | 'congrats';
 type SocialFormat = 'square' | 'story';
@@ -148,6 +154,122 @@ const CertificateSeal: React.FC = () => (
   </div>
 );
 
+const HaqqStackedWordmark: React.FC<{
+  inkColor: string;
+  markColor: string;
+  isLight: boolean;
+  scale?: number;
+  showBook?: boolean;
+  align?: 'center' | 'right';
+}> = ({ inkColor, markColor, isLight, scale = 1, showBook = false, align = 'center' }) => {
+  const wordFs = showBook ? 54 : 66;
+  return (
+    <div
+      className="haqq-brand-container is-original-preset is-calligraphic-diacritics size-lg relative z-10 flex flex-col items-center justify-center select-none"
+      dir="rtl"
+      aria-label="حَقَّ تِلَاوَتِهِ"
+      style={{
+        width: '280px',
+        height: '280px',
+        transform: scale !== 1 ? `scale(${scale})` : undefined,
+        transformOrigin: 'center center',
+        flexShrink: 0,
+      }}
+    >
+      {showBook && (
+        <HaqqMushafIcon
+          inkColor={inkColor}
+          ribbonColor={markColor}
+          style={{
+            width: '58px',
+            height: '40px',
+            display: 'block',
+            top: 0,
+            marginBottom: '22px',
+            flexShrink: 0,
+          }}
+        />
+      )}
+      <div
+        className={`flex flex-col justify-center ${align === 'right' ? 'items-start' : 'items-center'}`}
+        style={{
+          fontFamily: "'Zain', 'Almarai', 'Cairo', sans-serif",
+          fontWeight: 800,
+          fontSize: `${wordFs}px`,
+          lineHeight: 1,
+          color: inkColor,
+          gap: showBook ? '12px' : '15px',
+          paddingTop: showBook ? '0px' : '18px',
+          paddingBottom: '2px',
+        }}
+      >
+        <span className="haqq-tilawat-word is-haqq">
+          حق
+          <FathaMark
+            className="is-haqq-ha"
+            color={markColor}
+            calligraphic
+            useGradient
+            opticalLarge
+            isLight={isLight}
+          />
+          <ShaddaFathaMark
+            className="is-haqq-qaf"
+            color={markColor}
+            calligraphic
+            useGradient
+            opticalLarge
+            isLight={isLight}
+          />
+        </span>
+        <span className="haqq-tilawat-word is-tilawat">
+          تلاوته
+          <FathaMark
+            className="is-tilawat-ta1"
+            color={markColor}
+            calligraphic
+            useGradient
+            opticalLarge
+            isLight={isLight}
+          />
+          <FathaMark
+            className="is-tilawat-lam"
+            color={markColor}
+            calligraphic
+            useGradient
+            opticalLarge
+            isLight={isLight}
+          />
+          <FathaMark
+            className="is-tilawat-waw"
+            color={markColor}
+            calligraphic
+            useGradient
+            opticalLarge
+            isLight={isLight}
+          />
+          <FathaMark
+            className="is-tilawat-ta2"
+            color={markColor}
+            calligraphic
+            useGradient
+            opticalLarge
+            isLight={isLight}
+          />
+          <FathaMark
+            className="is-tilawat-ha"
+            color={markColor}
+            calligraphic
+            useGradient
+            opticalLarge
+            isLight={isLight}
+          />
+        </span>
+      </div>
+    </div>
+  );
+};
+
 export const BrandKitStudio: React.FC = () => {
   const [activeTab, setActiveTab] = useState<BrandTab>('avatar');
   const [exporting, setExporting] = useState<string | null>(null);
@@ -155,10 +277,15 @@ export const BrandKitStudio: React.FC = () => {
   const [copiedHex, setCopiedHex] = useState<string | null>(null);
 
   // Avatar state
+  const [avatarMode, setAvatarMode] = useState<AvatarMode>('stacked');
   const [avatarPreset, setAvatarPreset] = useState<AvatarPreset>('silk');
-  const [avatarShowWordmark, setAvatarShowWordmark] = useState(false);
+  const [avatarShowBook, setAvatarShowBook] = useState(false);
   const [avatarRounded, setAvatarRounded] = useState(true);
   const avatarRef = useRef<HTMLDivElement>(null);
+  const stackedDarkRef = useRef<HTMLDivElement>(null);
+  const stackedLightRef = useRef<HTMLDivElement>(null);
+  const stackedOnlyDarkRef = useRef<HTMLDivElement>(null);
+  const stackedOnlyLightRef = useRef<HTMLDivElement>(null);
 
   // Certificate state
   const [certPreset, setCertPreset] = useState<CertPresetId>('quran');
@@ -267,37 +394,18 @@ export const BrandKitStudio: React.FC = () => {
   const avatarRibbon = avatarPreset === 'light' ? '#D97706' : '#F59E0B';
   const isLightAvatar = avatarPreset === 'light';
 
-  const renderAvatarContent = (boxPx: number, showSubWordmark: boolean) => {
+  const renderAvatarContent = (boxPx: number, overrideAlign?: 'center' | 'right') => {
     const scale = boxPx / 280;
-    const withWordmark = showSubWordmark && boxPx >= 200;
-    const iconW = (withWordmark ? 156 : 196) * scale;
-    const iconH = iconW * (90 / 100);
+    const align = overrideAlign ?? (avatarMode === 'stacked-right' ? 'right' : 'center');
     return (
-      <div
-        className="relative z-10 flex h-full w-full flex-col items-center justify-center select-none"
-        dir="rtl"
-        aria-label="أيقونة الشَّدَّة والفتحة الذهبية"
-        style={{ gap: withWordmark ? `${14 * scale}px` : 0 }}
-      >
-        <HaqqShaddahEmblem
-          isLight={isLightAvatar}
-          elevated
-          style={{
-            width: `${iconW}px`,
-            height: `${iconH}px`,
-            display: 'block',
-          }}
-        />
-        {withWordmark && (
-          <SafaraTypographyLogo
-            size="sm"
-            variant={isLightAvatar ? 'onLight' : 'original'}
-            showTagline={false}
-            interactive={false}
-            instanceId={`brand-shaddah-wordmark-${boxPx}`}
-          />
-        )}
-      </div>
+      <HaqqStackedWordmark
+        inkColor={avatarInk}
+        markColor={avatarRibbon}
+        isLight={isLightAvatar}
+        scale={scale}
+        showBook={avatarShowBook}
+        align={align}
+      />
     );
   };
 
@@ -410,7 +518,7 @@ export const BrandKitStudio: React.FC = () => {
                         aria-hidden="true"
                       />
 
-                      {renderAvatarContent(280, avatarShowWordmark)}
+                      {renderAvatarContent(280)}
                     </div>
                     <span className="text-[12px] font-bold text-slate-500">
                       ملف التصدير (١٠٨٠×١٠٨٠)
@@ -437,7 +545,7 @@ export const BrandKitStudio: React.FC = () => {
                           <SilkWaveBackground variant="section" />
                         </div>
                       )}
-                      {renderAvatarContent(120, false)}
+                      {renderAvatarContent(120)}
                     </div>
                     <span className="text-[12px] font-bold text-slate-500">
                       شكلها الدائري في واتساب
@@ -464,7 +572,7 @@ export const BrandKitStudio: React.FC = () => {
                         <SilkWaveBackground variant="section" />
                       </div>
                     )}
-                    {renderAvatarContent(48, false)}
+                    {renderAvatarContent(48)}
                   </div>
                   <div className="text-right leading-tight">
                     <p className="text-[13.5px] font-extrabold text-slate-900">أكاديمية حَقَّ تِلَاوَتِهِ</p>
@@ -474,13 +582,86 @@ export const BrandKitStudio: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Live Horizontal Lockup right BEFORE the wordmark logo */}
+                {/* Direct Side-by-Side Comparison: Adopted Centered vs Right-Aligned */}
+                <div className="w-full space-y-3 border-t border-[#DCE7FA] pt-5">
+                  <div className="text-center text-[12.5px] font-extrabold text-[#00238F]">
+                    مقارنة مباشرة: المعتمد (متوسط) مقابل «حَقَّ» بمحاذاة اليمين
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    {(
+                      [
+                        {
+                          mode: 'stacked' as const,
+                          align: 'center' as const,
+                          title: 'المعتمد (متوسط)',
+                          badge: 'معتمد',
+                        },
+                        {
+                          mode: 'stacked-right' as const,
+                          align: 'right' as const,
+                          title: 'محاذاة لليمين',
+                          badge: 'للمقارنة',
+                        },
+                      ] as const
+                    ).map((card) => {
+                      const active = avatarMode === card.mode;
+                      return (
+                        <button
+                          key={card.mode}
+                          type="button"
+                          onClick={() => setAvatarMode(card.mode)}
+                          className={`flex cursor-pointer flex-col items-center gap-2 rounded-2xl border p-3 transition ${
+                            active
+                              ? 'border-[#003BE0] bg-white shadow-sm ring-2 ring-[#003BE0]/15'
+                              : 'border-[#DCE7FA] bg-white/75 hover:bg-white'
+                          }`}
+                        >
+                          <div
+                            className="relative flex h-[112px] w-[112px] items-center justify-center overflow-hidden rounded-[22px] shadow-sm"
+                            style={{
+                              background:
+                                avatarPreset === 'silk'
+                                  ? '#002DB3'
+                                  : avatarPreset === 'navy'
+                                  ? 'linear-gradient(145deg, #04134A 0%, #00238F 65%, #0038CC 100%)'
+                                  : '#FFFFFF',
+                              border: avatarPreset === 'light' ? '1.5px solid #DCE7FA' : 'none',
+                            }}
+                          >
+                            {avatarPreset === 'silk' && (
+                              <div className="pointer-events-none absolute inset-0" aria-hidden="true">
+                                <SilkWaveBackground variant="section" />
+                              </div>
+                            )}
+                            {renderAvatarContent(112, card.align)}
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-[12px] font-extrabold text-[#081C5C]">
+                              {card.title}
+                            </span>
+                            <span
+                              className={`rounded-md px-1.5 py-0.5 text-[10px] font-extrabold ${
+                                card.mode === 'stacked'
+                                  ? 'bg-[#EFF4FF] text-[#003BE0]'
+                                  : 'bg-amber-50 text-amber-700'
+                              }`}
+                            >
+                              {card.badge}
+                            </span>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Live Approved Pure Horizontal Wordmark (No Shaddah Emblem) */}
                 <div className="w-full space-y-2.5 border-t border-[#DCE7FA] pt-5">
                   <div className="text-center text-[12.5px] font-extrabold text-[#00238F]">
-                    معاينة الشَّدَّة والفتحة الذهبية قبل اللوجو («حَقَّ تِلَاوَتِهِ»)
+                    الشعار الرئيسي المعتمد للموقع والشهادات («حَقَّ تِلَاوَتِهِ»)
                   </div>
                   <div
-                    className="flex h-[88px] w-full items-center justify-center gap-3 rounded-2xl px-4 shadow-sm"
+                    className="flex h-[84px] w-full items-center justify-center gap-3 rounded-2xl px-4 shadow-sm"
                     dir="rtl"
                     style={{
                       background:
@@ -496,10 +677,9 @@ export const BrandKitStudio: React.FC = () => {
                     <SafaraTypographyLogo
                       size="md"
                       variant={isLightAvatar ? 'onLight' : 'original'}
-                      showEmblem
                       showTagline={false}
                       interactive={false}
-                      instanceId="brand-lockup-shaddah-approved"
+                      instanceId="brand-lockup-wordmark-approved"
                     />
                   </div>
                 </div>
@@ -509,11 +689,40 @@ export const BrandKitStudio: React.FC = () => {
               <div className="space-y-5 lg:col-span-5">
                 <div>
                   <h3 className="text-[19px] font-extrabold" style={{ color: BRAND_NAVY }}>
-                    صورة بروفايل الشَّدَّة والفتحة الذهبية
+                    {avatarMode === 'stacked'
+                      ? 'أيقونة «حَقَّ» فوق «تِلَاوَتِهِ» (المعتمدة)'
+                      : 'نسخة المقارنة — «حَقَّ» بمحاذاة اليمين'}
                   </h3>
                   <p className="mt-1.5 text-[14px] leading-[1.75] text-slate-600">
-                    الشَّدَّة والفتحة الذهبية المعتمدة للأكاديمية بتوسيط هندسي وتوازن دقيق، جاهزة للرفع مباشرةً على واتساب الأعمال وفيسبوك وإنستغرام ويوتيوب.
+                    {avatarMode === 'stacked'
+                      ? 'الأيقونة الرسمية المعتمدة لصور البروفايل والسوشيال ميديا: كلمتا «حَقَّ» و«تِلَاوَتِهِ» بنفس الحجم الطبيعي وتوسيط متزن وتشكيل ذهبي صافٍ.'
+                      : 'نسخة للمقارنة البصرية فقط بحيث تبدأ كلمة «حَقَّ» بمحاذاة اليمين فوق بداية «تِلَاوَتِهِ» بأسلوب خطي حديث.'}
                   </p>
+                </div>
+
+                <div>
+                  <span className="mb-2 block text-[13px] font-extrabold text-slate-700">
+                    اختر النسخة للمعاينة والتحميل
+                  </span>
+                  <div className="grid grid-cols-2 gap-2">
+                    {[
+                      { id: 'stacked' as const, label: 'المعتمد (متوسط) ✓' },
+                      { id: 'stacked-right' as const, label: 'للمقارنة (محاذاة يمين)' },
+                    ].map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setAvatarMode(opt.id)}
+                        className={`cursor-pointer rounded-xl border px-3 py-2.5 text-[12.5px] font-extrabold transition ${
+                          avatarMode === opt.id
+                            ? 'border-[#003BE0] bg-[#EFF4FF] text-[#00238F]'
+                            : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
 
                 <div>
@@ -545,14 +754,14 @@ export const BrandKitStudio: React.FC = () => {
                 <div className="grid grid-cols-2 gap-2.5">
                   <button
                     type="button"
-                    onClick={() => setAvatarShowWordmark((v) => !v)}
+                    onClick={() => setAvatarShowBook((v) => !v)}
                     className={`cursor-pointer rounded-xl border px-3 py-2.5 text-[12.5px] font-extrabold transition ${
-                      avatarShowWordmark
+                      avatarShowBook
                         ? 'border-[#003BE0] bg-[#EFF4FF] text-[#00238F]'
                         : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
                     }`}
                   >
-                    {avatarShowWordmark ? 'مع اسم الأكاديمية ✓' : 'الأيقونة فقط (موصى به)'}
+                    {avatarShowBook ? 'مع أيقونة المصحف ✓' : 'الاسم فقط (معتمد)'}
                   </button>
                   <button
                     type="button"
@@ -573,7 +782,7 @@ export const BrandKitStudio: React.FC = () => {
                   onClick={() =>
                     void handleExportPng(
                       avatarRef,
-                      `haqq-tilawatihi-shaddah-${avatarPreset}.png`,
+                      `haqq-tilawatihi-icon-${avatarMode === 'stacked-right' ? 'right-' : ''}${avatarShowBook ? 'book-' : ''}${avatarPreset}.png`,
                       'avatar',
                       1080
                     )
@@ -585,7 +794,9 @@ export const BrandKitStudio: React.FC = () => {
                   <span>
                     {exporting === 'avatar'
                       ? 'جارٍ تجهيز الصورة...'
-                      : 'تحميل أيقونة البروفايل PNG (١٠٨٠×١٠٨٠)'}
+                      : avatarMode === 'stacked'
+                      ? 'تحميل الأيقونة المعتمدة PNG (١٠٨٠×١٠٨٠)'
+                      : 'تحميل نسخة المقارنة (يمين) PNG (١٠٨٠×١٠٨٠)'}
                   </span>
                 </button>
               </div>
@@ -593,7 +804,7 @@ export const BrandKitStudio: React.FC = () => {
           )}
 
           {/* ===============================================================
-              TAB 2: PRESERVED FULL OFFICIAL LOGOS & ARCHIVE (SVG Downloads)
+              TAB 2: PRESERVED FULL OFFICIAL LOGOS & ARCHIVE (SVG / PNG Downloads)
              =============================================================== */}
           {activeTab === 'logos' && (
             <div className="space-y-8">
@@ -602,12 +813,102 @@ export const BrandKitStudio: React.FC = () => {
                   الشعارات الكاملة الرسمية والأرشيف الأصلي
                 </h3>
                 <p className="mt-1.5 text-[14px] leading-[1.8] text-slate-600">
-                  جميع الشعارات القديمة التي تضم اسم الأكاديمية الكامل وأيقونة المصحف الأصلية محفوظة بالكامل ولم يُحذف أي منها. يمكنك معاينتها وتحميلها بصيغة SVG عالية الدقة في أي وقت بجانب أيقونة الشَّدَّة الذهبية الحالية.
+                  أعدنا لك هنا الشعار الرأسي الكامل («حَقَّ» فوق «تِلَاوَتِهِ») مع المصحف المفتوح وبدونه، بجانب الشعارات الأفقية الأصلية وأيقونة المصحف الأولى وأيقونة الشَّدَّة الذهبية الحالية.
                 </p>
               </div>
 
-              {/* Original Full-Name Horizontal Logos */}
+              {/* Restored Stacked Vertical Logos: حَقَّ on top, تِلَاوَتِهِ below */}
               <div className="space-y-4">
+                <h4 className="text-[16px] font-extrabold text-[#081C5C]">
+                  الشعار الرأسي («حَقَّ» فوق «تِلَاوَتِهِ»)
+                </h4>
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                  {[
+                    {
+                      key: 'stacked-text-dark',
+                      ref: stackedOnlyDarkRef,
+                      title: 'أيقونة الاسم — أبيض على أزرق',
+                      filename: 'haqq-stacked-text-dark.png',
+                      darkBg: true,
+                      showBook: false,
+                    },
+                    {
+                      key: 'stacked-text-light',
+                      ref: stackedOnlyLightRef,
+                      title: 'أيقونة الاسم — أزرق على أبيض',
+                      filename: 'haqq-stacked-text-light.png',
+                      darkBg: false,
+                      showBook: false,
+                    },
+                    {
+                      key: 'stacked-book-dark',
+                      ref: stackedDarkRef,
+                      title: 'مع المصحف — أبيض على أزرق',
+                      filename: 'haqq-stacked-book-dark.png',
+                      darkBg: true,
+                      showBook: true,
+                    },
+                    {
+                      key: 'stacked-book-light',
+                      ref: stackedLightRef,
+                      title: 'مع المصحف — أزرق على أبيض',
+                      filename: 'haqq-stacked-book-light.png',
+                      darkBg: false,
+                      showBook: true,
+                    },
+                  ].map((item) => (
+                    <div
+                      key={item.key}
+                      className="flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs"
+                    >
+                      <div className="flex items-center justify-center bg-[#F6F9FF] p-4">
+                        <div
+                          ref={item.ref}
+                          className="relative flex h-[200px] w-[200px] shrink-0 items-center justify-center overflow-hidden rounded-[34px] shadow-[0_14px_30px_-14px_rgba(2,14,72,0.35)]"
+                          style={{
+                            background: item.darkBg
+                              ? 'linear-gradient(145deg, #04134A 0%, #00238F 65%, #0038CC 100%)'
+                              : '#FFFFFF',
+                            border: item.darkBg ? 'none' : '2px solid #E5EEFC',
+                          }}
+                        >
+                          <HaqqStackedWordmark
+                            inkColor={item.darkBg ? '#FFFFFF' : '#003BE0'}
+                            markColor={item.darkBg ? '#F59E0B' : '#D97706'}
+                            isLight={!item.darkBg}
+                            scale={200 / 280}
+                            showBook={item.showBook}
+                          />
+                        </div>
+                      </div>
+                      <div className="flex flex-1 flex-col justify-between gap-3 p-4">
+                        <p className="text-[13.5px] font-extrabold text-[#081C5C]">
+                          {item.title}
+                        </p>
+                        <button
+                          type="button"
+                          disabled={exporting === item.key}
+                          onClick={() =>
+                            void handleExportPng(item.ref, item.filename, item.key, 1080)
+                          }
+                          className="inline-flex min-h-[40px] w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-[12.5px] font-extrabold text-white transition hover:brightness-110 disabled:opacity-70"
+                          style={{
+                            background: `linear-gradient(to left, ${BRAND_BLUE_DARK}, ${BRAND_BLUE})`,
+                          }}
+                        >
+                          <Download className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                          <span>
+                            {exporting === item.key ? 'جارٍ التجهيز...' : 'تحميل PNG (١٠٨٠×١٠٨٠)'}
+                          </span>
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Original Full-Name Horizontal Logos */}
+              <div className="space-y-4 border-t border-slate-200 pt-7">
                 <h4 className="text-[16px] font-extrabold text-[#081C5C]">
                   الشعار الكامل باسم المنصة (أفقي)
                 </h4>
@@ -905,7 +1206,6 @@ export const BrandKitStudio: React.FC = () => {
                     <SafaraTypographyLogo
                       size="sm"
                       variant="onLight"
-                      showEmblem
                       showTagline={false}
                       interactive={false}
                       className="[&_.haqq-tilawat-lockup]:!text-[30px]"
@@ -1029,7 +1329,6 @@ export const BrandKitStudio: React.FC = () => {
                     <SafaraTypographyLogo
                       size="sm"
                       variant={socialTemplate === 'feature' ? 'onLight' : 'original'}
-                      showEmblem
                       showTagline={false}
                       interactive={false}
                       className="[&_.haqq-tilawat-lockup]:!text-[24px]"

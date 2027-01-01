@@ -1224,8 +1224,14 @@ export const MushafLineRow: React.FC<MushafLineRowProps> = React.memo(({
       if (cancelled || !rowRef.current) return;
       const node = rowRef.current;
 
-      const BASE_GAP_EM = 0.12;
-      const MAX_GAP_EM = 0.22;
+      const isMobilePortraitStandalone =
+        typeof window !== 'undefined' &&
+        window.matchMedia('(max-width: 640px) and (orientation: portrait)').matches &&
+        !!node.closest('#mushaf-standalone-shell > #sub-surah[data-variant="standalone"]') &&
+        !node.closest('.is-report-capturing');
+
+      const BASE_GAP_EM = isMobilePortraitStandalone ? 0.06 : 0.12;
+      const MAX_GAP_EM = isMobilePortraitStandalone ? 0.48 : 0.22;
 
       // Read layout dimensions BEFORE mutating inline styles to avoid read-after-write thrashing
       let available = node.clientWidth;
@@ -1352,7 +1358,7 @@ export const MushafLineRow: React.FC<MushafLineRowProps> = React.memo(({
           node.style.fontSize = `${nextSize.toFixed(2)}px`;
         }
         node.style.justifyContent = 'center';
-        node.style.gap = '0.16em';
+        node.style.gap = isMobilePortraitStandalone ? '0.09em' : '0.16em';
         return;
       }
 
@@ -1410,7 +1416,7 @@ export const MushafLineRow: React.FC<MushafLineRowProps> = React.memo(({
         const nextSize = Math.max(8, base * (available / actualNeed) * 0.992);
         node.style.fontSize = `${nextSize.toFixed(2)}px`;
         node.style.justifyContent = 'space-between';
-        node.style.gap = '0.13em';
+        node.style.gap = isMobilePortraitStandalone ? '0.06em' : '0.13em';
       } else {
         const remainingSlack = Math.max(0, available - renderedContentW);
         const maxAllowedSlack = gapCount * base * (MAX_GAP_EM - BASE_GAP_EM);
@@ -1419,7 +1425,7 @@ export const MushafLineRow: React.FC<MushafLineRowProps> = React.memo(({
           node.style.gap = `${BASE_GAP_EM}em`;
         } else {
           node.style.justifyContent = 'center';
-          node.style.gap = '0.17em';
+          node.style.gap = isMobilePortraitStandalone ? '0.12em' : '0.17em';
         }
       }
     };
