@@ -676,12 +676,13 @@ function computeAndCacheUniformFontSize(
   pageNum: number,
   availableWidth: number,
   bodyHeight: number,
-  fontsReadyTick: number
+  fontsReadyTick: number,
+  isMobilePortrait = false
 ): number {
   const isOpeningSpread = pageNum <= 2;
   const rowCount = isOpeningSpread ? 8 : 15;
   const rowHeight = bodyHeight > 0 ? bodyHeight / rowCount : 0;
-  const fsCacheKey = `${pageNum}:${Math.round(availableWidth)}:${Math.round(rowHeight)}:${fontsReadyTick}`;
+  const fsCacheKey = `${pageNum}:${Math.round(availableWidth)}:${Math.round(rowHeight)}:${fontsReadyTick}:${isMobilePortrait ? 'mp' : 'd'}`;
 
   if (fontsReadyTick > 0) {
     const cachedSize = uniformFontSizeCache.get(fsCacheKey);
@@ -770,7 +771,13 @@ function computeAndCacheUniformFontSize(
       }
     }
 
-    const gapEm = row.isCentered ? 0.16 : 0.14;
+    const gapEm = isMobilePortrait
+      ? row.isCentered
+        ? 0.09
+        : 0.06
+      : row.isCentered
+      ? 0.16
+      : 0.14;
     scalableW += Math.max(0, row.items.length - 1) * REF_FONT_PX * gapEm;
 
     if (scalableW > 0) {
@@ -779,11 +786,19 @@ function computeAndCacheUniformFontSize(
     }
   }
 
-  const maxByWidthRatio = availableWidth * (isOpeningSpread ? 0.055 : 0.0455);
+  const maxByWidthRatio = availableWidth * (
+    isMobilePortrait
+      ? isOpeningSpread
+        ? 0.058
+        : 0.053
+      : isOpeningSpread
+      ? 0.055
+      : 0.0455
+  );
   const maxByHeight = rowHeight > 0 ? rowHeight * (isOpeningSpread ? 0.57 : 0.62) : maxByWidthRatio;
   const safeWidthScale = availableWidth > 16 ? (availableWidth - 4) / availableWidth : 1;
   const fitByWidth = Number.isFinite(minRowFit)
-    ? minRowFit * safeWidthScale * 0.972
+    ? minRowFit * safeWidthScale * (isMobilePortrait ? 0.986 : 0.972)
     : maxByWidthRatio;
   const computedSize = Math.max(
     8,
@@ -1755,6 +1770,11 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
         window.matchMedia(
           '(orientation: landscape) and (max-height: 540px) and (max-width: 1024px)'
         ).matches;
+      const isMobilePortrait =
+        variant === 'standalone' &&
+        typeof window !== 'undefined' &&
+        window.matchMedia('(max-width: 640px) and (orientation: portrait)').matches &&
+        !node.closest('.is-report-capturing');
       const currentIso = isolatedPageInfoRef.current;
       const effectiveBodyHeight = isPhoneLandscape
         ? 0
@@ -1767,7 +1787,8 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
         clampedMushafPage,
         availableWidth,
         effectiveBodyHeight,
-        fontsReadyTick
+        fontsReadyTick,
+        isMobilePortrait
       );
 
       let didUpdate = false;

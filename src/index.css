@@ -36991,6 +36991,44 @@ body:has(.app-view-host.is-active .games-program-shell) #main-footer {
   }
 }
 
+/* Mobile portrait readability boost (phones only; desktop, tablet, landscape & captures untouched) */
+@media (max-width: 640px) and (orientation: portrait) {
+  #mushaf-standalone-shell > #sub-surah[data-variant="standalone"] .mushaf-page-border-inner:not(.is-report-capturing) {
+    padding: 0 max(4px, env(safe-area-inset-right, 0px)) max(4px, env(safe-area-inset-bottom, 0px)) max(4px, env(safe-area-inset-left, 0px)) !important;
+  }
+
+  #mushaf-standalone-shell > #sub-surah[data-variant="standalone"] .mushaf-page-border-inner:not(.is-report-capturing) .mushaf-page-body,
+  #mushaf-standalone-shell > #sub-surah[data-variant="standalone"] .mushaf-page-border-inner:not(.is-report-capturing) .mushaf-book-spread.is-single-page .mushaf-page-body {
+    margin: 1px 0 !important;
+  }
+
+  #mushaf-standalone-shell > #sub-surah[data-variant="standalone"] .mushaf-page-border-inner:not(.is-report-capturing) .mushaf-line-row {
+    gap: 0.06em !important;
+    line-height: 1.38 !important;
+    -webkit-text-stroke: 0.32px currentColor;
+  }
+
+  #mushaf-standalone-shell > #sub-surah[data-variant="standalone"] .mushaf-page-border-inner:not(.is-report-capturing) .mushaf-line-row.is-centered {
+    gap: 0.09em !important;
+  }
+
+  #mushaf-standalone-shell > #sub-surah[data-variant="standalone"] .mushaf-page-border-inner:not(.is-report-capturing) .mushaf-basmalah {
+    -webkit-text-stroke: 0.32px currentColor;
+  }
+
+  #mushaf-standalone-shell > #sub-surah[data-variant="standalone"] .mushaf-page-sheet[data-mushaf-theme="night"] .mushaf-page-border-inner:not(.is-report-capturing) .mushaf-line-row,
+  #mushaf-standalone-shell > #sub-surah[data-variant="standalone"] .mushaf-page-sheet[data-mushaf-theme="night"] .mushaf-page-border-inner:not(.is-report-capturing) .mushaf-basmalah {
+    -webkit-text-stroke: 0.22px currentColor;
+  }
+
+  #mushaf-standalone-shell > #sub-surah[data-variant="standalone"] .mushaf-page-border-inner:not(.is-report-capturing) .mushaf-page-footer {
+    height: 34px !important;
+    min-height: 34px !important;
+    max-height: 34px !important;
+    padding: 2px 0 4px !important;
+  }
+}
+
 /* =========================================================================
    Standalone Mushaf Surah Banner Symmetry & Optical Alignment Refinement
    Uses matching :is() specificity + [data-variant="standalone"] so rules win cleanly

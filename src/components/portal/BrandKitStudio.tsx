@@ -6,6 +6,7 @@ import {
   Download,
   FileText,
   Image as ImageIcon,
+  Layers,
   Palette,
   Share2,
 } from 'lucide-react';
@@ -16,7 +17,7 @@ import { SilkWaveBackground } from '../SilkWaveBackground';
 import { DEFAULT_ACADEMY_WHATSAPP_DISPLAY } from '../../config/academyContact';
 import { playTabSwitch } from '../../utils/feedbackEffects';
 
-type BrandTab = 'avatar' | 'certificate' | 'social' | 'guidelines';
+type BrandTab = 'avatar' | 'logos' | 'certificate' | 'social' | 'guidelines';
 type AvatarPreset = 'silk' | 'navy' | 'light';
 type CertPresetId = 'quran' | 'competition' | 'habits' | 'tajweed';
 type SocialTemplate = 'verse' | 'feature' | 'congrats';
@@ -35,6 +36,7 @@ const TABS: ReadonlyArray<{
   icon: React.FC<{ className?: string }>;
 }> = [
   { id: 'avatar', label: 'أيقونة البروفايل', icon: ImageIcon },
+  { id: 'logos', label: 'الشعارات الكاملة', icon: Layers },
   { id: 'certificate', label: 'شهادة التقدير', icon: Award },
   { id: 'social', label: 'بوستات السوشيال', icon: Share2 },
   { id: 'guidelines', label: 'دليل الألوان والخطوط', icon: Palette },
@@ -591,7 +593,174 @@ export const BrandKitStudio: React.FC = () => {
           )}
 
           {/* ===============================================================
-              TAB 2: OFFICIAL CERTIFICATE TEMPLATE (A4 Landscape PNG / PDF)
+              TAB 2: PRESERVED FULL OFFICIAL LOGOS & ARCHIVE (SVG Downloads)
+             =============================================================== */}
+          {activeTab === 'logos' && (
+            <div className="space-y-8">
+              <div className="rounded-2xl border border-[#DCE7FA] bg-[#F6F9FF] p-5">
+                <h3 className="text-[19px] font-extrabold" style={{ color: BRAND_NAVY }}>
+                  الشعارات الكاملة الرسمية والأرشيف الأصلي
+                </h3>
+                <p className="mt-1.5 text-[14px] leading-[1.8] text-slate-600">
+                  جميع الشعارات القديمة التي تضم اسم الأكاديمية الكامل وأيقونة المصحف الأصلية محفوظة بالكامل ولم يُحذف أي منها. يمكنك معاينتها وتحميلها بصيغة SVG عالية الدقة في أي وقت بجانب أيقونة الشَّدَّة الذهبية الحالية.
+                </p>
+              </div>
+
+              {/* Original Full-Name Horizontal Logos */}
+              <div className="space-y-4">
+                <h4 className="text-[16px] font-extrabold text-[#081C5C]">
+                  الشعار الكامل باسم المنصة (أفقي)
+                </h4>
+                <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+                  {[
+                    {
+                      title: 'الشعار الكامل — أزرق (للخلفيات البيضاء)',
+                      desc: 'مناسب للشهادات، الأوراق الرسمية، والفواتير.',
+                      src: '/brand/horizontal-blue.svg',
+                      filename: 'haqq-tilawatihi-horizontal-blue.svg',
+                      darkBg: false,
+                    },
+                    {
+                      title: 'الشعار الكامل — أبيض (للخلفيات الزرقاء)',
+                      desc: 'مناسب للبوستات، البنرات، والخلفيات الداكنة.',
+                      src: '/brand/horizontal-white.svg',
+                      filename: 'haqq-tilawatihi-horizontal-white.svg',
+                      darkBg: true,
+                    },
+                  ].map((item) => (
+                    <div
+                      key={item.src}
+                      className="flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs"
+                    >
+                      <div
+                        className="flex h-[156px] w-full items-center justify-center p-6"
+                        style={{
+                          background: item.darkBg
+                            ? 'linear-gradient(135deg, #0035C8 0%, #00238F 100%)'
+                            : '#FFFFFF',
+                          borderBottom: item.darkBg ? 'none' : '1px solid #E5EEFC',
+                        }}
+                      >
+                        <img
+                          src={item.src}
+                          alt={item.title}
+                          className="max-h-full max-w-full object-contain"
+                          loading="lazy"
+                        />
+                      </div>
+                      <div className="flex flex-1 flex-col justify-between gap-4 p-5">
+                        <div>
+                          <p className="text-[15px] font-extrabold text-[#081C5C]">
+                            {item.title}
+                          </p>
+                          <p className="mt-1 text-[13px] leading-relaxed text-slate-600">
+                            {item.desc}
+                          </p>
+                        </div>
+                        <a
+                          href={item.src}
+                          download={item.filename}
+                          className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-[13.5px] font-extrabold text-white transition hover:brightness-110"
+                          style={{
+                            background: `linear-gradient(to left, ${BRAND_BLUE_DARK}, ${BRAND_BLUE})`,
+                          }}
+                        >
+                          <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
+                          <span>تحميل الملف الأصلي (SVG)</span>
+                        </a>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Standalone Icons Comparison: Current Gold Shaddah vs Original v1 Book Icon */}
+              <div className="space-y-4 border-t border-slate-200 pt-7">
+                <h4 className="text-[16px] font-extrabold text-[#081C5C]">
+                  الأيقونات المستقلة (الأيقونة الحالية والأرشيف الأصلي)
+                </h4>
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                  {[
+                    {
+                      title: 'الشَّدَّة الذهبية (داكن)',
+                      badge: 'الحالية',
+                      src: '/brand/icon-white.svg?v=10',
+                      filename: 'haqq-icon-shaddah-dark.svg',
+                      darkBg: true,
+                    },
+                    {
+                      title: 'الشَّدَّة الذهبية (فاتح)',
+                      badge: 'الحالية',
+                      src: '/brand/icon-blue.svg?v=10',
+                      filename: 'haqq-icon-shaddah-light.svg',
+                      darkBg: false,
+                    },
+                    {
+                      title: 'أيقونة المصحف v1 (داكن)',
+                      badge: 'الأصلية',
+                      src: '/brand/backups/v1-original/icon-white.svg',
+                      filename: 'haqq-icon-original-v1-white.svg',
+                      darkBg: true,
+                    },
+                    {
+                      title: 'أيقونة المصحف v1 (فاتح)',
+                      badge: 'الأصلية',
+                      src: '/brand/backups/v1-original/icon-blue.svg',
+                      filename: 'haqq-icon-original-v1-blue.svg',
+                      darkBg: false,
+                    },
+                  ].map((item) => (
+                    <div
+                      key={item.src}
+                      className="flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs"
+                    >
+                      <div
+                        className="relative flex h-[132px] w-full items-center justify-center p-5"
+                        style={{
+                          background: item.darkBg
+                            ? 'linear-gradient(145deg, #04134A 0%, #00238F 65%, #0038CC 100%)'
+                            : '#F8FAFF',
+                          borderBottom: item.darkBg ? 'none' : '1px solid #E5EEFC',
+                        }}
+                      >
+                        <span
+                          className={`absolute top-2.5 right-2.5 rounded-lg px-2 py-0.5 text-[10.5px] font-extrabold ${
+                            item.darkBg
+                              ? 'bg-white/15 text-amber-200'
+                              : 'bg-[#EFF4FF] text-[#00238F]'
+                          }`}
+                        >
+                          {item.badge}
+                        </span>
+                        <img
+                          src={item.src}
+                          alt={item.title}
+                          className="h-16 w-16 object-contain"
+                          loading="lazy"
+                        />
+                      </div>
+                      <div className="flex flex-1 flex-col justify-between gap-3 p-4">
+                        <p className="text-[13.5px] font-extrabold text-[#081C5C]">
+                          {item.title}
+                        </p>
+                        <a
+                          href={item.src}
+                          download={item.filename}
+                          className="inline-flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-xl border border-[#DCE7FA] bg-[#F6F9FF] px-3 py-2 text-[12.5px] font-extrabold text-[#00238F] transition hover:bg-[#EFF4FF]"
+                        >
+                          <Download className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                          <span>تحميل SVG</span>
+                        </a>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* ===============================================================
+              TAB 3: OFFICIAL CERTIFICATE TEMPLATE (A4 Landscape PNG / PDF)
              =============================================================== */}
           {activeTab === 'certificate' && (
             <div className="space-y-6">
