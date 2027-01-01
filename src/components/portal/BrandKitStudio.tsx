@@ -813,7 +813,7 @@ export const BrandKitStudio: React.FC = () => {
                   الشعارات الكاملة الرسمية والأرشيف الأصلي
                 </h3>
                 <p className="mt-1.5 text-[14px] leading-[1.8] text-slate-600">
-                  أعدنا لك هنا الشعار الرأسي الكامل («حَقَّ» فوق «تِلَاوَتِهِ») مع المصحف المفتوح وبدونه، بجانب الشعارات الأفقية الأصلية وأيقونة المصحف الأولى وأيقونة الشَّدَّة الذهبية الحالية.
+                  الشعار الرأسي المعتمد («حَقَّ» فوق «تِلَاوَتِهِ») للأيقونات وصور البروفايل، بجانب الشعارات الأفقية الرسمية وأرشيف أيقونة المصحف الأولى.
                 </p>
               </div>
 
@@ -975,25 +975,25 @@ export const BrandKitStudio: React.FC = () => {
                 </div>
               </div>
 
-              {/* Standalone Icons Comparison: Current Gold Shaddah vs Original v1 Book Icon */}
+              {/* Standalone Vector Icons: Adopted Stacked Mark vs Original v1 Book Archive */}
               <div className="space-y-4 border-t border-slate-200 pt-7">
                 <h4 className="text-[16px] font-extrabold text-[#081C5C]">
-                  الأيقونات المستقلة (الأيقونة الحالية والأرشيف الأصلي)
+                  الأيقونات المستقلة (SVG — المعتمدة والأرشيف الأصلي)
                 </h4>
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
                   {[
                     {
-                      title: 'الشَّدَّة الذهبية (داكن)',
-                      badge: 'الحالية',
-                      src: '/brand/icon-white.svg?v=10',
-                      filename: 'haqq-icon-shaddah-dark.svg',
+                      title: 'حَقَّ / تِلَاوَتِهِ (داكن)',
+                      badge: 'المعتمدة',
+                      src: '/brand/icon-white.svg?v=11',
+                      filename: 'haqq-tilawatihi-icon-white.svg',
                       darkBg: true,
                     },
                     {
-                      title: 'الشَّدَّة الذهبية (فاتح)',
-                      badge: 'الحالية',
-                      src: '/brand/icon-blue.svg?v=10',
-                      filename: 'haqq-icon-shaddah-light.svg',
+                      title: 'حَقَّ / تِلَاوَتِهِ (فاتح)',
+                      badge: 'المعتمدة',
+                      src: '/brand/icon-blue.svg?v=11',
+                      filename: 'haqq-tilawatihi-icon-blue.svg',
                       darkBg: false,
                     },
                     {
