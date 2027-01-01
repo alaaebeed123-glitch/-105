@@ -35,11 +35,13 @@ import {
   createAcademySchedule,
   createOrRefreshStudentInvite,
   DEFAULT_ENABLED_PROGRAMS_BY_LEVEL,
+  deleteAcademyReport,
   deleteAcademySchedule,
   isValidEmailAddress,
   normalizeEmail,
   normalizeMeetingUrl,
   PRIMARY_ADMIN_EMAIL,
+  publishAcademyReportForStudent,
   updateAcademyStudent,
   type AcademyStudentRecord,
   type StudentAssignableProgramId,
@@ -49,7 +51,7 @@ import { INITIAL_MUSHAF_SURAHS, toArabicDigits } from '../../utils/mushafData';
 import { listPdfBooks } from '../books/booksStorage';
 import type { PdfBookMeta } from '../books/booksTypes';
 import { ProgramEmblem } from '../ProgramEmblem';
-import { requestJumpToMushafAyah } from '../reports/reportStore';
+import { requestJumpToMushafAyah, type SessionReportData } from '../reports/reportStore';
 import type { ScheduleDayId, ScheduleSubjectKind } from '../schedule/scheduleStore';
 import {
   prepareReportDraftForAcademyStudent,
@@ -63,6 +65,7 @@ import {
 } from '../tajweed/tajweedConfig';
 import {
   DAY_LABEL_MAP,
+  formatArabicShortSessionDate,
   formatTimeArabic12,
   getTodayDayId,
   ORDERED_DAYS,
@@ -117,18 +120,6 @@ const PROGRAM_CARDS: ReadonlyArray<{
     title: 'السبورة التفاعلية',
     desc: 'الواجب والمطلوب للحصة القادمة وفتح لوحة الشرح',
     accent: 'text-violet-700',
-  },
-  {
-    id: 'games',
-    title: 'الألعاب التعليمية',
-    desc: 'إتاحة الألعاب التدريبية التفاعلية داخل بوابة الطالب',
-    accent: 'text-amber-700',
-  },
-  {
-    id: 'lab',
-    title: 'مختبر التفكّر',
-    desc: 'تجارب علمية تفاعلية مبسطة بالتركيب واللعب كالدائرة الكهربائية',
-    accent: 'text-sky-700',
   },
 ];
 
@@ -243,6 +234,8 @@ export const StudentStandaloneProfile: React.FC<StudentStandaloneProfileProps> =
         : DEFAULT_ENABLED_PROGRAMS_BY_LEVEL[student.level],
     [student.enabledPrograms, student.level]
   );
+
+  const [busyDemoReports, setBusyDemoReports] = useState(false);
 
   const studentReports = useMemo(
     () =>
@@ -863,7 +856,13 @@ export const StudentStandaloneProfile: React.FC<StudentStandaloneProfileProps> =
         <div className="mt-5 flex flex-wrap gap-1.5 border-t border-[#E8F0FC] pt-4">
           {(
             [
-              { id: 'programs', label: `البرامج والتقدّم (${toArabicDigits(enabledPrograms.length)})`, icon: Layers },
+              {
+                id: 'programs',
+                label: `البرامج والتقدّم (${toArabicDigits(
+                  PROGRAM_CARDS.filter((c) => enabledPrograms.includes(c.id)).length
+                )})`,
+                icon: Layers,
+              },
               { id: 'reports', label: `التقارير والواجب (${toArabicDigits(studentReports.length)})`, icon: ClipboardCheck },
               { id: 'schedule', label: `المواعيد (${toArabicDigits(studentSchedules.length)})`, icon: CalendarDays },
               { id: 'focus', label: `مواضع التركيز (${toArabicDigits(focusAyahs.length)})`, icon: BookOpen },
@@ -899,8 +898,8 @@ export const StudentStandaloneProfile: React.FC<StudentStandaloneProfileProps> =
               <article
                 key={card.id}
                 className={`flex flex-col justify-between rounded-[22px] bg-white p-5 shadow-[0_14px_34px_-14px_rgba(0,16,74,0.34)] transition ${
-                  isEnabled ? '' : 'opacity-70'
-                }`}
+                  card.id === 'whiteboard' ? 'md:col-span-2' : ''
+                } ${isEnabled ? '' : 'opacity-70'}`}
               >
                 <div>
                   <div className="flex items-start justify-between gap-3">
@@ -1251,6 +1250,245 @@ export const StudentStandaloneProfile: React.FC<StudentStandaloneProfileProps> =
 
           {/* Student Reports Archive (Unified Cards + Marked Ayahs Preview + PDF Download) */}
           <div className="space-y-3">
+            {mode === 'admin' && (() => {
+              const safeStudentKey = student.id.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 48);
+              const demoPrefix = `demo_rep_${safeStudentKey}_`;
+              const existingDemoReports = studentReports.filter((r) => r.id.startsWith(demoPrefix));
+
+              const formatIsoDaysAgo = (daysAgo: number): string => {
+                const dt = new Date();
+                dt.setDate(dt.getDate() - daysAgo);
+                const y = dt.getFullYear();
+                const m = String(dt.getMonth() + 1).padStart(2, '0');
+                const d = String(dt.getDate()).padStart(2, '0');
+                return `${y}-${m}-${d}`;
+              };
+
+              const handleSeedSampleReports = async () => {
+                if (busyDemoReports) return;
+                setBusyDemoReports(true);
+                try {
+                  const teacherName = student.teacherName?.trim() || user?.displayName?.trim() || 'Alaa Ebeed';
+                  const teacherEmail = normalizeEmail(student.teacherEmail || user?.email || PRIMARY_ADMIN_EMAIL);
+                  const track = student.level === 'foundation' ? 'foundation' : 'memorization';
+                  const samples: Array<{
+                    idx: number;
+                    daysAgo: number;
+                    surahSummary: string;
+                    overallRating: SessionReportData['overallRating'];
+                    newHifzToday: string;
+                    reviewToday: string;
+                    tajweedLesson: string;
+                    nextHifz: string;
+                    nextReview: string;
+                    teacherNote: string;
+                    mistakes: SessionReportData['mistakes'];
+                  }> = [
+                    {
+                      idx: 1,
+                      daysAgo: 0,
+                      surahSummary: 'سورة النصر · سورة الكافرون',
+                      overallRating: 'excellent',
+                      newHifzToday: 'سورة النصر كاملة (١–٣)',
+                      reviewToday: 'سورة الكافرون (١–٦)',
+                      tajweedLesson: 'القلقلة الصغرى والكبرى',
+                      nextHifz: 'سورة المسد كاملة (١–٥)',
+                      nextReview: 'سورة النصر والكافرون',
+                      teacherNote: 'أداء ممتاز وتركيز واضح في مخارج الحروف وتطبيق القلقلة.\nيُنصح بتكرار الحفظ الجديد قبل النوم خمس مرات.',
+                      mistakes: [
+                        {
+                          id: `m_${safeStudentKey}_1`,
+                          surahId: 109,
+                          surahName: 'الكافرون',
+                          ayahNum: 4,
+                          pageNum: 603,
+                          ayahText: 'وَلَا أَنَا عَابِدٌ مَّا عَبَدتُّمْ',
+                          category: 'tajweed',
+                          note: 'الانتباه لإدغام الدال في التاء',
+                          imageDataUrl: '',
+                          imageAspectRatio: 4,
+                          capturedAt: Date.now(),
+                        },
+                      ],
+                    },
+                    {
+                      idx: 2,
+                      daysAgo: 2,
+                      surahSummary: 'سورة الإخلاص · الفلق · الناس',
+                      overallRating: 'very_good',
+                      newHifzToday: 'سورة الفلق (١–٥)',
+                      reviewToday: 'سورتا الإخلاص والناس',
+                      tajweedLesson: 'الغنة المشددة في النون والميم',
+                      nextHifz: 'سورة النصر كاملة',
+                      nextReview: 'المعوذتين والإخلاص',
+                      teacherNote: 'تسميع جيد جداً، يحتاج تثبيتاً خفيفاً في قلقلة آخر آيات سورة الفلق.',
+                      mistakes: [
+                        {
+                          id: `m_${safeStudentKey}_2`,
+                          surahId: 113,
+                          surahName: 'الفلق',
+                          ayahNum: 3,
+                          pageNum: 604,
+                          ayahText: 'وَمِن شَرِّ غَاسِقٍ إِذَا وَقَبَ',
+                          category: 'tajweed',
+                          note: 'إظهار القلقلة في حرف الباء عند الوقف',
+                          imageDataUrl: '',
+                          imageAspectRatio: 4,
+                          capturedAt: Date.now() - 86400000 * 2,
+                        },
+                        {
+                          id: `m_${safeStudentKey}_3`,
+                          surahId: 114,
+                          surahName: 'الناس',
+                          ayahNum: 4,
+                          pageNum: 604,
+                          ayahText: 'مِن شَرِّ الْوَسْوَاسِ الْخَنَّاسِ',
+                          category: 'tajweed',
+                          note: 'تطويل الغنة في النون المشددة حركتين',
+                          imageDataUrl: '',
+                          imageAspectRatio: 4,
+                          capturedAt: Date.now() - 86400000 * 2,
+                        },
+                      ],
+                    },
+                    {
+                      idx: 3,
+                      daysAgo: 5,
+                      surahSummary: 'سورة قريش · سورة الماعون',
+                      overallRating: 'excellent',
+                      newHifzToday: 'سورة الماعون كاملة (١–٧)',
+                      reviewToday: 'سورة قريش (١–٤)',
+                      tajweedLesson: 'اللام القمرية واللام الشمسية',
+                      nextHifz: 'سورة الفلق كاملة',
+                      nextReview: 'سورة الماعون وقريش',
+                      teacherNote: 'حفظ متقن وصوت جميل ما شاء الله، استمر على هذا المستوى الرائع.',
+                      mistakes: [],
+                    },
+                    {
+                      idx: 4,
+                      daysAgo: 9,
+                      surahSummary: 'سورة الفيل · سورة الهمزة',
+                      overallRating: 'good',
+                      newHifzToday: 'سورة الهمزة (١–٩)',
+                      reviewToday: 'سورة الفيل (١–٥)',
+                      tajweedLesson: 'أحكام الميم الساكنة (الإخفاء الشفوي)',
+                      nextHifz: 'سورة الماعون كاملة',
+                      nextReview: 'إعادة تثبيت سورة الهمزة',
+                      teacherNote: 'جهد طيب في الحفظ، نحتاج مراجعة سورة الهمزة بتركيز قبل الانتقال للقادم.',
+                      mistakes: [
+                        {
+                          id: `m_${safeStudentKey}_4`,
+                          surahId: 104,
+                          surahName: 'الهمزة',
+                          ayahNum: 6,
+                          pageNum: 601,
+                          ayahText: 'نَارُ اللَّهِ الْمُوقَدَةُ',
+                          category: 'memorization',
+                          note: 'تثبيت الربط بين الآية الخامسة والسادسة',
+                          imageDataUrl: '',
+                          imageAspectRatio: 4,
+                          capturedAt: Date.now() - 86400000 * 9,
+                        },
+                      ],
+                    },
+                    {
+                      idx: 5,
+                      daysAgo: 14,
+                      surahSummary: 'سورة العصر · سورة التكاثر',
+                      overallRating: 'excellent',
+                      newHifzToday: 'سورة التكاثر (١–٨)',
+                      reviewToday: 'سورة العصر (١–٣)',
+                      tajweedLesson: 'المد الطبيعي حركتان',
+                      nextHifz: 'سورة الهمزة كاملة',
+                      nextReview: 'سورة التكاثر والعصر',
+                      teacherNote: 'بداية موفقة جداً والتزام واضح بالواجبات والتركيز طوال الحصة.',
+                      mistakes: [],
+                    },
+                  ];
+
+                  for (const item of samples) {
+                    const reportObj: SessionReportData = {
+                      id: `${demoPrefix}${item.idx}`,
+                      studentId: student.id,
+                      studentName: student.name,
+                      teacherName,
+                      academyTitle: 'أكاديمية حَقَّ تِلَاوَتِهِ',
+                      sessionDate: formatIsoDaysAgo(item.daysAgo),
+                      surahSummary: item.surahSummary,
+                      overallRating: item.overallRating,
+                      skillRatings: {},
+                      newHifzToday: item.newHifzToday,
+                      reviewToday: item.reviewToday,
+                      tajweedLesson: item.tajweedLesson,
+                      islamicLesson: '',
+                      readingLesson: '',
+                      nextHifz: item.nextHifz,
+                      nextReview: item.nextReview,
+                      teacherNote: item.teacherNote,
+                      mistakes: item.mistakes,
+                      whiteboardAttachments: [],
+                      updatedAt: Date.now() - item.daysAgo * 86400000,
+                    };
+                    await publishAcademyReportForStudent(reportObj, student, teacherEmail, {
+                      role: 'admin',
+                      track,
+                    });
+                  }
+                  notify('success', `تم إنشاء ٥ تقارير تجريبية معتمدة للطالب «${student.name}».`);
+                } catch (err) {
+                  console.error('[StudentStandaloneProfile] Failed to seed demo reports:', err);
+                  notify('error', 'تعذّر إنشاء التقارير التجريبية حالياً.');
+                } finally {
+                  setBusyDemoReports(false);
+                }
+              };
+
+              const handleDeleteSampleReports = async () => {
+                if (busyDemoReports || existingDemoReports.length === 0) return;
+                setBusyDemoReports(true);
+                try {
+                  for (const rep of existingDemoReports) {
+                    await deleteAcademyReport(rep.id);
+                  }
+                  notify('success', 'تم حذف التقارير التجريبية بنجاح.');
+                } catch (err) {
+                  console.error('[StudentStandaloneProfile] Failed to delete demo reports:', err);
+                  notify('error', 'تعذّر حذف التقارير التجريبية.');
+                } finally {
+                  setBusyDemoReports(false);
+                }
+              };
+
+              return (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#DCE6F5] bg-white/95 px-4 py-2.5">
+                  <span className="text-[12px] font-bold text-slate-600">
+                    أدوات تجربة أرشيف الطالب (للإدارة فقط)
+                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={busyDemoReports}
+                      onClick={() => void handleSeedSampleReports()}
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#EEF4FF] px-3 py-1.5 text-[12px] font-extrabold text-[#0032C4] transition hover:bg-[#DCE9FF] disabled:opacity-60"
+                    >
+                      <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>{busyDemoReports ? 'جاري التنفيذ...' : 'إضافة ٥ تقارير تجريبية'}</span>
+                    </button>
+                    {existingDemoReports.length > 0 && (
+                      <button
+                        type="button"
+                        disabled={busyDemoReports}
+                        onClick={() => void handleDeleteSampleReports()}
+                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 text-[12px] font-extrabold text-rose-700 transition hover:bg-rose-100 disabled:opacity-60"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>حذف التجريبية ({toArabicDigits(existingDemoReports.length)})</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
             {!isParentAccountLinked && studentReports.length === 0 && (
               <div className="rounded-2xl border border-amber-200 bg-amber-50/95 px-4 py-3 text-[12.5px] font-bold text-amber-900">
                 يمكنك إصدار تقارير «{student.name}» الآن حتى قبل دخول ولي الأمر، وستظهر له تلقائياً فور التفعيل.
@@ -1460,7 +1698,7 @@ export const StudentStandaloneProfile: React.FC<StudentStandaloneProfileProps> =
                         </div>
                       )}
                       <div className="mt-0.5 text-[11px] font-semibold text-slate-500">
-                        {toArabicDigits(m.sessionDate)}
+                        {formatArabicShortSessionDate(m.sessionDate)}
                       </div>
                     </div>
                     <BookOpen className="h-4 w-4 shrink-0 text-[#0032C4]" aria-hidden="true" />

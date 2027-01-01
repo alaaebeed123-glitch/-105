@@ -22,6 +22,7 @@ import {
   Plus,
   Repeat,
   RotateCcw,
+  Save,
   Sparkles,
   Trash2,
   X,
@@ -95,6 +96,7 @@ import {
 
 interface ReportsProgramProps {
   isActive?: boolean;
+  submitAsTeacher?: boolean;
   onOpenMushaf: () => void;
   onOpenWhiteboard?: () => void;
 }
@@ -1889,6 +1891,7 @@ const SurahEntriesPlanColumn: React.FC<SurahEntriesPlanColumnProps> = ({
 
 export const ReportsProgram: React.FC<ReportsProgramProps> = ({
   isActive = true,
+  submitAsTeacher = false,
   onOpenMushaf,
 }) => {
   const { setFallbackSurfaceId, setActiveTool } = useAnnotationActions();
@@ -2054,8 +2057,9 @@ export const ReportsProgram: React.FC<ReportsProgramProps> = ({
         );
       if (!matched) return 'skipped';
 
+      const effectivePublishRole = submitAsTeacher ? 'teacher' : role;
       const existingRep = academyReports.find((r) => r.id === reportToPublish.id);
-      if (role === 'teacher' && existingRep?.approvalStatus === 'approved') {
+      if (effectivePublishRole === 'teacher' && existingRep?.approvalStatus === 'approved') {
         return 'locked_approved';
       }
 
@@ -2068,7 +2072,7 @@ export const ReportsProgram: React.FC<ReportsProgramProps> = ({
         reportToPublish,
         matched,
         teacherEmail,
-        { role, track }
+        { role: effectivePublishRole, track }
       );
       if (reportId) {
         await Promise.all([
@@ -2103,9 +2107,9 @@ export const ReportsProgram: React.FC<ReportsProgramProps> = ({
           name: teacherName,
         }
       ).catch(() => {});
-      return role === 'admin' ? 'published_approved' : 'sent_pending';
+      return effectivePublishRole === 'admin' ? 'published_approved' : 'sent_pending';
     },
-    [user, role, academyStudents, academyReports, defaultTeacherName]
+    [user, role, submitAsTeacher, academyStudents, academyReports, defaultTeacherName]
   );
 
   const reportSheetRef = useRef<HTMLDivElement>(null);
@@ -2134,6 +2138,7 @@ export const ReportsProgram: React.FC<ReportsProgramProps> = ({
   const [isQuickNotesOpen, setIsQuickNotesOpen] = useState(false);
   const quickNotesMenuRef = useRef<HTMLDivElement>(null);
   const [isExporting, setIsExporting] = useState<ExportFileFormat | 'preview' | null>(null);
+  const [isSavingReport, setIsSavingReport] = useState(false);
   const [previewPages, setPreviewPages] = useState<string[] | null>(null);
   const [previewIsSession, setPreviewIsSession] = useState(true);
   const [previewZoomStep, setPreviewZoomStep] = useState<0 | 1 | 2 | 3 | 4>(2);
@@ -2509,9 +2514,90 @@ export const ReportsProgram: React.FC<ReportsProgramProps> = ({
     }
   };
 
+  const validateSessionChecklistBeforeCommit = (actionLabel: string): boolean => {
+    if (viewMode !== 'session' || (role !== 'teacher' && role !== 'admin')) {
+      return true;
+    }
+    const unansweredCount = teacherChecklist.filter((item) => item.status === 'pending').length;
+    const missingReasonCount = teacherChecklist.filter(
+      (item) => item.status === 'not_done' && !item.reason.trim()
+    ).length;
+    if (unansweredCount === 0 && missingReasonCount === 0) {
+      return true;
+    }
+    const msg =
+      unansweredCount > 0 && missingReasonCount > 0
+        ? `يرجى تحديد (تم / لم يتم) لكل مهمة وكتابة سبب عدم التنفيذ لكل مهمة معلّمة بـ «لم يتم» قبل ${actionLabel}.`
+        : unansweredCount > 0
+          ? `يرجى الإجابة على جميع المهام (${toArabicDigits(unansweredCount)} مهمة لم تُحدَّد بعد) قبل ${actionLabel}.`
+          : `يرجى كتابة سبب عدم التنفيذ لكل مهمة معلّمة بـ «لم يتم» قبل ${actionLabel}.`;
+    setChecklistWarning(msg);
+    checklistRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    showStatus(msg, 'warn', 5500);
+    return false;
+  };
+
+  const commitSessionReportToPlatform = async (): Promise<
+    'sent_pending' | 'published_approved' | 'locked_approved' | 'skipped' | 'error'
+  > => {
+    if (viewMode !== 'session' || !hasSubstantiveReportContent(draft)) {
+      return 'skipped';
+    }
+    const saved = saveCurrentReportToHistory().saved;
+    if (!saved) return 'skipped';
+    return publishReportToStudentAccount(draft, teacherChecklist).catch((err) => {
+      console.error('[ReportsProgram] Cloud report publish failed:', err);
+      return 'error' as const;
+    });
+  };
+
+  const handleSaveReportOnly = async () => {
+    if (viewMode !== 'session' || isExporting || isSavingReport) return;
+
+    if (!draft.studentName.trim()) {
+      studentInputRef.current?.focus();
+      studentInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      showStatus('يرجى كتابة أو اختيار اسم الطالب قبل حفظ التقرير على المنصة.', 'warn', 5000);
+      return;
+    }
+
+    if (!validateSessionChecklistBeforeCommit('حفظ التقرير')) {
+      return;
+    }
+
+    setEmptyStudentExportArmed(false);
+    if (emptyExportArmTimerRef.current !== null) {
+      window.clearTimeout(emptyExportArmTimerRef.current);
+      emptyExportArmTimerRef.current = null;
+    }
+
+    setIsSavingReport(true);
+    setExportStatusMsg(null);
+    setExportStatusTone('info');
+    try {
+      const outcome = await commitSessionReportToPlatform();
+      if (outcome === 'sent_pending') {
+        showStatus('تم حفظ التقرير على المنصة وإرساله للإدارة للاعتماد قبل وصوله لولي الأمر.');
+      } else if (outcome === 'published_approved') {
+        showStatus('تم حفظ التقرير على المنصة واعتماده ونشره في ملف الطالب.');
+      } else if (outcome === 'locked_approved') {
+        showStatus('هذا التقرير معتمد سابقاً من الإدارة ولا يمكن تعديله.', 'warn');
+      } else if (outcome === 'error') {
+        showStatus('تعذّر حفظ التقرير على المنصة حالياً — يرجى المحاولة مرة أخرى.', 'warn');
+      } else {
+        showStatus(
+          'تم حفظ التقرير محلياً، ولحفظه في حساب الطالب على المنصة يجب مطابقة اسمه مع طالب مسجّل.',
+          'warn'
+        );
+      }
+    } finally {
+      setIsSavingReport(false);
+    }
+  };
+
   const handleExport = async (format: ExportFileFormat) => {
     const sheetEl = reportSheetRef.current;
-    if (!sheetEl || isExporting) return;
+    if (!sheetEl || isExporting || isSavingReport) return;
 
     if (viewMode === 'session' && !draft.studentName.trim() && !emptyStudentExportArmed) {
       setEmptyStudentExportArmed(true);
@@ -2532,23 +2618,8 @@ export const ReportsProgram: React.FC<ReportsProgramProps> = ({
       return;
     }
 
-    if (viewMode === 'session' && (role === 'teacher' || role === 'admin')) {
-      const unansweredCount = teacherChecklist.filter((item) => item.status === 'pending').length;
-      const missingReasonCount = teacherChecklist.filter(
-        (item) => item.status === 'not_done' && !item.reason.trim()
-      ).length;
-      if (unansweredCount > 0 || missingReasonCount > 0) {
-        const msg =
-          unansweredCount > 0 && missingReasonCount > 0
-            ? 'يرجى تحديد (تم / لم يتم) لكل مهمة وكتابة سبب عدم التنفيذ لكل مهمة معلّمة بـ «لم يتم» قبل تنزيل التقرير.'
-            : unansweredCount > 0
-              ? `يرجى الإجابة على جميع المهام (${toArabicDigits(unansweredCount)} مهمة لم تُحدَّد بعد) قبل تنزيل التقرير.`
-              : 'يرجى كتابة سبب عدم التنفيذ لكل مهمة معلّمة بـ «لم يتم» قبل تنزيل التقرير.';
-        setChecklistWarning(msg);
-        checklistRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        showStatus(msg, 'warn', 5500);
-        return;
-      }
+    if (!validateSessionChecklistBeforeCommit('تنزيل التقرير')) {
+      return;
     }
 
     setEmptyStudentExportArmed(false);
@@ -2578,39 +2649,24 @@ export const ReportsProgram: React.FC<ReportsProgramProps> = ({
         viewMode === 'summary'
       );
       const { exportReportElementToFile } = await import('../annotation/pdfExport');
-      await exportReportElementToFile({
-        ...buildReportRenderOptions(sheetEl),
-        filename,
-        format,
-      });
-      let autoSaved = false;
-      let publishOutcome:
-        | 'sent_pending'
-        | 'published_approved'
-        | 'locked_approved'
-        | 'skipped'
-        | 'error' = 'skipped';
-      if (viewMode === 'session' && hasSubstantiveReportContent(draft)) {
-        autoSaved = saveCurrentReportToHistory().saved;
-        if (autoSaved) {
-          publishOutcome = await publishReportToStudentAccount(draft, teacherChecklist).catch(
-            (err) => {
-              console.error('[ReportsProgram] Cloud report publish failed:', err);
-              return 'error' as const;
-            }
-          );
-        }
-      }
+      const [, publishOutcome] = await Promise.all([
+        exportReportElementToFile({
+          ...buildReportRenderOptions(sheetEl),
+          filename,
+          format,
+        }),
+        commitSessionReportToPlatform(),
+      ]);
       showStatus(
         format === 'pdf'
           ? publishOutcome === 'sent_pending'
-            ? 'تم تنزيل التقرير PDF وإرساله للإدارة للاعتماد قبل وصوله لولي الأمر.'
+            ? 'تم حفظ التقرير على المنصة وإرساله للإدارة، وتنزيل ملف PDF على جهازك بنجاح.'
             : publishOutcome === 'published_approved'
-              ? 'تم تنزيل التقرير PDF واعتماده ونشره تلقائياً في ملف الطالب.'
+              ? 'تم حفظ التقرير على المنصة واعتماده في ملف الطالب، وتنزيل ملف PDF بنجاح.'
               : publishOutcome === 'locked_approved'
-                ? 'تم تنزيل نسخة PDF (هذا التقرير معتمد سابقاً من الإدارة ولا يمكن تعديله).'
+                ? 'تم تنزيل نسخة PDF (هذا التقرير معتمد سابقاً من الإدارة ولا يمكن تعديله على المنصة).'
                 : publishOutcome === 'error'
-                  ? 'تم تنزيل الـ PDF على جهازك، لكن تعذّر حفظ التعديل سحابياً — يرجى المحاولة مرة أخرى.'
+                  ? 'تم تنزيل الـ PDF على جهازك، لكن تعذّر حفظه على المنصة سحابياً — يرجى المحاولة مرة أخرى.'
                   : 'تم تنزيل التقرير بصيغة PDF بنجاح.'
           : 'تم حفظ الملف بنجاح.',
         publishOutcome === 'error' ? 'warn' : 'info'
@@ -2739,7 +2795,7 @@ export const ReportsProgram: React.FC<ReportsProgramProps> = ({
               <button
                 type="button"
                 className="report-action-btn"
-                disabled={isExporting !== null}
+                disabled={isExporting !== null || isSavingReport}
                 onClick={() => void handlePreviewPages()}
                 title="معاينة تقسيم صفحات التقرير كما ستظهر تماماً في ملف PDF"
               >
@@ -2753,17 +2809,32 @@ export const ReportsProgram: React.FC<ReportsProgramProps> = ({
 
               <button
                 type="button"
+                className="report-action-btn is-save"
+                disabled={isExporting !== null || isSavingReport}
+                onClick={() => void handleSaveReportOnly()}
+                title="حفظ التقرير على المنصة وإرساله لملف الطالب بدون تنزيل PDF"
+              >
+                {isSavingReport ? (
+                  <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                ) : (
+                  <Save className="w-4 h-4" aria-hidden="true" />
+                )}
+                <span>{isSavingReport ? 'جارٍ الحفظ...' : 'حفظ التقرير'}</span>
+              </button>
+
+              <button
+                type="button"
                 className="report-action-btn is-primary"
-                disabled={isExporting !== null}
+                disabled={isExporting !== null || isSavingReport}
                 onClick={() => void handleExport('pdf')}
-                title="تنزيل التقرير كملف PDF جاهز للإرسال لولي الأمر"
+                title="حفظ التقرير على المنصة وتنزيل ملف PDF على جهازك في نفس الوقت"
               >
                 {isExporting === 'pdf' ? (
                   <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
                 ) : (
                   <Download className="w-4 h-4" aria-hidden="true" />
                 )}
-                <span>{isExporting === 'pdf' ? 'جارٍ التجهيز...' : 'تنزيل PDF'}</span>
+                <span>{isExporting === 'pdf' ? 'جارٍ التجهيز...' : 'حفظ وتنزيل PDF'}</span>
               </button>
             </>
           ) : (
@@ -2771,7 +2842,7 @@ export const ReportsProgram: React.FC<ReportsProgramProps> = ({
               <button
                 type="button"
                 className="report-action-btn"
-                disabled={isExporting !== null}
+                disabled={isExporting !== null || isSavingReport}
                 onClick={() => void handlePreviewPages()}
                 title="معاينة تقسيم صفحات التقرير كما ستظهر تماماً في ملف PDF"
               >
@@ -2786,7 +2857,7 @@ export const ReportsProgram: React.FC<ReportsProgramProps> = ({
               <button
                 type="button"
                 className="report-action-btn is-primary"
-                disabled={isExporting !== null}
+                disabled={isExporting !== null || isSavingReport}
                 onClick={() => void handleExport('pdf')}
                 title="تنزيل التقرير كملف PDF جاهز للإرسال لولي الأمر"
               >
@@ -4673,7 +4744,7 @@ export const ReportsProgram: React.FC<ReportsProgramProps> = ({
                 <button
                   type="button"
                   className="report-action-btn is-primary"
-                  disabled={isExporting !== null}
+                  disabled={isExporting !== null || isSavingReport}
                   onClick={() => void handleExport('pdf')}
                 >
                   {isExporting === 'pdf' ? (
@@ -4681,7 +4752,13 @@ export const ReportsProgram: React.FC<ReportsProgramProps> = ({
                   ) : (
                     <Download className="w-4 h-4" aria-hidden="true" />
                   )}
-                  <span>{isExporting === 'pdf' ? 'جارٍ التجهيز...' : 'تنزيل PDF'}</span>
+                  <span>
+                    {isExporting === 'pdf'
+                      ? 'جارٍ التجهيز...'
+                      : previewIsSession
+                        ? 'حفظ وتنزيل PDF'
+                        : 'تنزيل PDF'}
+                  </span>
                 </button>
 
                 <button

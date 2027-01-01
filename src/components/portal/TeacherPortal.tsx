@@ -41,6 +41,7 @@ import {
 import { AcademyScheduleBoard } from './AcademyScheduleBoard';
 import {
   findNextUpcomingSession,
+  formatArabicShortSessionDate,
   formatTimeArabic12,
   getTimeGreeting,
   getTodayDayId,
@@ -1430,7 +1431,7 @@ export const TeacherPortal: React.FC<TeacherPortalProps> = ({
                                   : 'غياب الطالب'}
                           </span>
                           <span className="text-[12px] font-bold text-slate-500">
-                            {toArabicDigits(log.sessionDate)}
+                            {formatArabicShortSessionDate(log.sessionDate)}
                           </span>
                         </div>
                         <div className="mt-0.5 text-[12px] font-semibold text-slate-500">

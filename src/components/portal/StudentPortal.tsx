@@ -22,7 +22,7 @@ import type {
   AcademyStudentRecord,
 } from '../../firebase/academyStore';
 import { useFirebaseAuth } from '../../firebase/FirebaseProvider';
-import { requestJumpToMushafAyah } from '../reports/reportStore';
+import { RATING_LABELS, requestJumpToMushafAyah } from '../reports/reportStore';
 import { STUDENT_LEVEL_LABELS } from '../students/studentStore';
 import { TAJWEED_TOPICS, type TajweedTabId } from '../tajweed/tajweedConfig';
 import { ProgramEmblem } from '../ProgramEmblem';
@@ -37,6 +37,7 @@ import { AcademyReportsArchive } from './AcademyReportsArchive';
 import { AcademyScheduleBoard } from './AcademyScheduleBoard';
 import {
   findNextUpcomingSession,
+  formatArabicShortSessionDate,
   formatTimeArabic12,
   getTimeGreeting,
   SUBJECT_LABEL_MAP,
@@ -45,6 +46,21 @@ import { PortalProgramsGrid } from './PortalProgramsGrid';
 
 export type StudentPortalSection = 'overview' | 'schedule' | 'reports' | 'homework' | 'programs';
 export type StudentAllowedProgram = 'mushaf' | 'tajweed' | 'reading' | 'books' | 'games' | 'lab';
+
+function getTodayLocalIso(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function getRatingBadgeClasses(rating?: string): string {
+  if (rating === 'excellent') return 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200/80';
+  if (rating === 'very_good') return 'bg-sky-50 text-[#0032C4] ring-1 ring-sky-200/80';
+  if (rating === 'good') return 'bg-amber-50 text-amber-900 ring-1 ring-amber-200/80';
+  return 'bg-rose-50 text-rose-800 ring-1 ring-rose-200/80';
+}
 
 // Student/Parent portal currently shows Mushaf only.
 // Paused until further notice: 'tajweed', 'reading', 'books', 'games', 'lab'.
@@ -82,6 +98,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
   onPrewarmView,
 }) => {
   const { user, identity, academyReports, academySchedules } = useFirebaseAuth();
+  const [pendingReportId, setPendingReportId] = useState<string | null>(null);
 
   const student = previewStudent !== undefined ? previewStudent : (identity?.studentProfile ?? null);
   const effectiveReports = previewReportsOverride ?? academyReports;
@@ -110,7 +127,23 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
     return [...STUDENT_PROGRAMS];
   }, [student?.enabledPrograms]);
 
-  const latestReport = effectiveReports[0] ?? null;
+  const todayIso = useMemo(() => getTodayLocalIso(), []);
+
+  const orderedReports = useMemo(() => {
+    const todayItems: AcademyReportRecord[] = [];
+    const olderItems: AcademyReportRecord[] = [];
+    for (const rep of effectiveReports) {
+      const dateKey = (rep.sessionDate || '').trim().slice(0, 10);
+      if (dateKey === todayIso) {
+        todayItems.push(rep);
+      } else {
+        olderItems.push(rep);
+      }
+    }
+    return { todayItems, olderItems };
+  }, [effectiveReports, todayIso]);
+
+  const latestReport = orderedReports.todayItems[0] ?? orderedReports.olderItems[0] ?? null;
   const directHomework = student?.whiteboard?.nextAssignment?.trim() || '';
 
   const allFocusAyahs = useMemo(() => {
@@ -156,7 +189,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
         description: rep.surahSummary || 'تم اعتماد تقرير حصتك وإتاحته للمعاينة وتنزيل PDF.',
         tone: 'success',
         targetSectionId: 'reports',
-        meta: toArabicDigits(rep.sessionDate),
+        meta: formatArabicShortSessionDate(rep.sessionDate),
       });
     }
     return list;
@@ -182,7 +215,16 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
 
   const goToSection = (next: StudentPortalSection) => {
     playTabSwitch();
+    if (next !== 'reports') {
+      setPendingReportId(null);
+    }
     onNavigatePortal(next);
+  };
+
+  const openReportPreview = (reportId: string) => {
+    playTabSwitch();
+    setPendingReportId(reportId);
+    onNavigatePortal('reports');
   };
 
   const openProgramWithCheckpoint = (view: AcademyProgramView) => {
@@ -419,40 +461,72 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
             <div
               className={
                 allowedPrograms.length === 1
-                  ? 'grid gap-3.5 sm:max-w-md'
+                  ? 'grid gap-3.5'
                   : 'grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4'
               }
             >
               {/* Mushaf Checkpoint */}
               {allowedPrograms.includes('mushaf') && (
-              <button
-                type="button"
-                onClick={() => openProgramWithCheckpoint('mushaf')}
-                className="group flex flex-col justify-between rounded-[22px] bg-white p-5 text-right shadow-[0_14px_34px_-14px_rgba(0,16,74,0.36)] transition hover:-translate-y-1"
-              >
-                <div>
-                  <div className="mb-3 flex items-center justify-between">
-                    <ProgramEmblem programId="mushaf" size={44} />
-                    <ArrowLeft className="h-4 w-4 text-slate-400 transition group-hover:-translate-x-1 group-hover:text-[#0032C4]" />
-                  </div>
-                  <div className="text-[15.5px] font-extrabold text-[#00238F]">المصحف الشريف</div>
+                <button
+                  type="button"
+                  onClick={() => openProgramWithCheckpoint('mushaf')}
+                  className={
+                    allowedPrograms.length === 1
+                      ? 'group flex w-full flex-col justify-between gap-4 rounded-[22px] bg-white p-5 text-right shadow-[0_14px_34px_-14px_rgba(0,16,74,0.36)] transition hover:-translate-y-0.5 sm:flex-row sm:items-center sm:px-6 sm:py-5'
+                      : 'group flex flex-col justify-between rounded-[22px] bg-white p-5 text-right shadow-[0_14px_34px_-14px_rgba(0,16,74,0.36)] transition hover:-translate-y-1'
+                  }
+                >
                   <div
-                    className="mt-1 text-[15px] font-bold text-[#0A192F]"
-                    style={{ fontFamily: 'var(--font-quran)' }}
+                    className={
+                      allowedPrograms.length === 1
+                        ? 'flex min-w-0 items-center gap-4'
+                        : ''
+                    }
                   >
-                    {student?.mushafSurahName
-                      ? `سورة ${student.mushafSurahName}${
-                          student.mushafAyahNum
-                            ? ` — آية ${toArabicDigits(student.mushafAyahNum)}`
-                            : ''
-                        }`
-                      : 'ابدأ القراءة الآن'}
+                    <div
+                      className={
+                        allowedPrograms.length === 1
+                          ? 'shrink-0'
+                          : 'mb-3 flex items-center justify-between'
+                      }
+                    >
+                      <ProgramEmblem programId="mushaf" size={allowedPrograms.length === 1 ? 52 : 44} />
+                      {allowedPrograms.length > 1 && (
+                        <ArrowLeft className="h-4 w-4 text-slate-400 transition group-hover:-translate-x-1 group-hover:text-[#0032C4]" />
+                      )}
+                    </div>
+                    <div className="min-w-0">
+                      <div
+                        className="text-[16.5px] font-extrabold text-[#00238F]"
+                        style={{ fontFamily: 'var(--font-display)' }}
+                      >
+                        المصحف الشريف
+                      </div>
+                      <div
+                        className="mt-1 truncate text-[15.5px] font-bold text-[#0A192F]"
+                        style={{ fontFamily: 'var(--font-quran)' }}
+                      >
+                        {student?.mushafSurahName
+                          ? `سورة ${student.mushafSurahName}${
+                              student.mushafAyahNum
+                                ? ` — آية ${toArabicDigits(student.mushafAyahNum)}`
+                                : ''
+                            }`
+                          : 'ابدأ القراءة الآن'}
+                      </div>
+                    </div>
                   </div>
-                </div>
-                <div className="mt-4 text-[12px] font-extrabold text-[#8E5B07]">
-                  متابعة التلاوة ←
-                </div>
-              </button>
+                  <div
+                    className={
+                      allowedPrograms.length === 1
+                        ? 'inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#FDF4E3] px-4 py-2.5 text-[13px] font-extrabold text-[#8E5B07] transition group-hover:bg-[#FCE8C2]'
+                        : 'mt-4 text-[12px] font-extrabold text-[#8E5B07]'
+                    }
+                  >
+                    <span>متابعة التلاوة</span>
+                    <ArrowLeft className="h-3.5 w-3.5 transition group-hover:-translate-x-0.5" aria-hidden="true" />
+                  </div>
+                </button>
               )}
 
               {/* Tajweed Checkpoint */}
@@ -595,17 +669,20 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
             </section>
 
             <section className="overflow-hidden rounded-[22px] bg-white shadow-[0_14px_34px_-14px_rgba(0,16,74,0.36)]">
-              <header className="flex items-center justify-between border-b border-[#E8F0FC] bg-[#F8FBFF] px-5 py-4">
+              <header className="flex items-center justify-between gap-2 border-b border-[#E8F0FC] bg-[#F8FBFF] px-5 py-4">
                 <h3
-                  className="text-[16px] font-extrabold text-[#00238F]"
+                  className="truncate text-[16px] font-extrabold text-[#00238F]"
                   style={{ fontFamily: 'var(--font-display)' }}
                 >
                   أحدث تقاريري ({toArabicDigits(effectiveReports.length)})
                 </h3>
-                <button
+                  <button
                   type="button"
-                  onClick={() => goToSection('reports')}
-                  className="text-[12.5px] font-extrabold text-[#0032C4] hover:underline"
+                  onClick={() => {
+                    setPendingReportId(null);
+                    goToSection('reports');
+                  }}
+                  className="shrink-0 text-[12.5px] font-extrabold text-[#0032C4] hover:underline"
                 >
                   أرشيف التقارير
                 </button>
@@ -615,25 +692,100 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
                   ستظهر هنا تقارير حصصك تلقائياً بعد كل حصة.
                 </p>
               ) : (
-                <div className="divide-y divide-[#EFF4FC]">
-                  {effectiveReports.slice(0, 4).map((rep) => (
-                    <button
-                      key={rep.id}
-                      type="button"
-                      onClick={() => goToSection('reports')}
-                      className="flex w-full items-center justify-between gap-3 px-5 py-3.5 text-right transition hover:bg-[#F5F9FF]"
-                    >
-                      <div className="min-w-0">
-                        <div className="truncate text-[14px] font-extrabold text-[#0A192F]">
-                          {rep.surahSummary || 'تقرير حصة دراسية'}
-                        </div>
-                        <div className="mt-0.5 text-[12px] font-semibold text-slate-500">
-                          {toArabicDigits(rep.sessionDate)} · {rep.teacherName || 'المعلم'}
-                        </div>
+                <div className="space-y-3 p-4">
+                  {orderedReports.todayItems.length > 0 && (
+                    <div>
+                      <div className="mb-2 flex items-center gap-2.5 px-1 text-[13px] font-bold text-[#0032C4]">
+                        <span style={{ fontFamily: 'var(--font-display)' }}>تقارير اليوم</span>
+                        <span className="h-px flex-1 bg-[#D6E4FB]" aria-hidden="true" />
                       </div>
-                      <ArrowLeft className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
-                    </button>
-                  ))}
+                      <div className="space-y-2.5">
+                        {orderedReports.todayItems.map((rep) => (
+                          <button
+                            key={rep.id}
+                            type="button"
+                            onClick={() => openReportPreview(rep.id)}
+                            className="group relative w-full overflow-hidden rounded-[18px] border border-[#BFD4FB] bg-gradient-to-l from-[#EAF2FF] via-[#F4F8FF] to-white p-4 text-right shadow-[0_10px_24px_-12px_rgba(0,50,196,0.35)] transition hover:border-[#0047FF] hover:shadow-[0_12px_28px_-12px_rgba(0,50,196,0.45)]"
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-slate-600">
+                                <CalendarDays className="h-3.5 w-3.5 text-[#0032C4]" aria-hidden="true" />
+                                <span>{formatArabicShortSessionDate(rep.sessionDate)}</span>
+                              </span>
+                              <span
+                                className={`rounded-md px-2 py-0.5 text-[11px] font-extrabold ${getRatingBadgeClasses(rep.overallRating)}`}
+                              >
+                                {RATING_LABELS[rep.overallRating] || 'ممتاز'}
+                              </span>
+                            </div>
+                            <div
+                              className="mt-2 truncate text-[16.5px] font-extrabold text-[#00238F]"
+                              style={{ fontFamily: 'var(--font-quran)' }}
+                            >
+                              {rep.surahSummary || 'تقرير حصة اليوم'}
+                            </div>
+                            <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px] font-semibold text-slate-600">
+                                <span className="truncate">{rep.teacherName || 'المعلم'}</span>
+                                {rep.mistakesMeta.length > 0 && (
+                                  <>
+                                    <span className="text-slate-300" aria-hidden="true">·</span>
+                                    <span className="font-bold text-rose-700">
+                                      {toArabicDigits(rep.mistakesMeta.length)} موضع للمراجعة
+                                    </span>
+                                  </>
+                                )}
+                              </div>
+                              <span className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#0032C4] px-3 py-1.5 text-[11.5px] font-extrabold text-white transition group-hover:bg-[#00238F]">
+                                <span>فتح التقرير</span>
+                                <ArrowLeft className="h-3.5 w-3.5 transition group-hover:-translate-x-0.5" aria-hidden="true" />
+                              </span>
+                            </div>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {orderedReports.olderItems.length > 0 && (
+                    <div>
+                      {orderedReports.todayItems.length > 0 && (
+                        <div className="mb-2 flex items-center gap-2.5 px-1 pt-1 text-[13px] font-bold text-slate-500">
+                          <span style={{ fontFamily: 'var(--font-display)' }}>التقارير السابقة</span>
+                          <span className="h-px flex-1 bg-[#E8F0FC]" aria-hidden="true" />
+                        </div>
+                      )}
+                      <div className="divide-y divide-[#EFF4FC] rounded-2xl border border-[#EEF3FC] bg-white">
+                        {orderedReports.olderItems
+                          .slice(0, orderedReports.todayItems.length > 0 ? 3 : 4)
+                          .map((rep) => (
+                            <button
+                              key={rep.id}
+                              type="button"
+                              onClick={() => openReportPreview(rep.id)}
+                              className="flex w-full items-center justify-between gap-3 px-4 py-3 text-right transition first:rounded-t-2xl last:rounded-b-2xl hover:bg-[#F5F9FF]"
+                            >
+                              <div className="min-w-0">
+                                <div className="truncate text-[13.5px] font-extrabold text-[#0A192F]">
+                                  {rep.surahSummary || 'تقرير حصة دراسية'}
+                                </div>
+                                <div className="mt-0.5 text-[12px] font-semibold text-slate-500">
+                                  {formatArabicShortSessionDate(rep.sessionDate)} · {rep.teacherName || 'المعلم'}
+                                </div>
+                              </div>
+                              <div className="flex shrink-0 items-center gap-2">
+                                <span
+                                  className={`hidden rounded-md px-2 py-0.5 text-[10.5px] font-extrabold sm:inline-flex ${getRatingBadgeClasses(rep.overallRating)}`}
+                                >
+                                  {RATING_LABELS[rep.overallRating] || 'ممتاز'}
+                                </span>
+                                <ArrowLeft className="h-4 w-4 text-slate-400" aria-hidden="true" />
+                              </div>
+                            </button>
+                          ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
             </section>
@@ -654,6 +806,8 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
           mode="student"
           reportsOverride={previewReportsOverride}
           onOpenMushaf={() => onOpenView('mushaf')}
+          initialReportId={pendingReportId}
+          onConsumeInitialReportId={() => setPendingReportId(null)}
         />
       )}
 
@@ -670,38 +824,62 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
               </h2>
             </header>
             <div className="p-5">
-              {latestReport && (latestReport.nextHifz || latestReport.nextReview) ? (
-                <div className="grid gap-3.5 sm:grid-cols-2">
-                  {latestReport.nextHifz && (
-                    <div className="rounded-xl bg-amber-50/90 p-4">
-                      <div className="text-[12.5px] font-extrabold text-amber-800">
-                        واجب الحفظ الجديد
+              {directHomework ||
+              (latestReport && (latestReport.nextHifz || latestReport.nextReview || latestReport.teacherNote)) ||
+              student?.notes ? (
+                <div className="space-y-3.5">
+                  {directHomework && (
+                    <div className="rounded-xl bg-emerald-50/90 p-4">
+                      <div className="text-[12.5px] font-extrabold text-emerald-800">
+                        المطلوب المباشر للحصة القادمة
                       </div>
-                      <div
-                        className="mt-1 text-[16.5px] font-bold text-[#0A192F]"
-                        style={{ fontFamily: 'var(--font-quran)' }}
-                      >
-                        {latestReport.nextHifz}
+                      <div className="mt-1 whitespace-pre-line text-[14.5px] font-bold text-[#0A192F]">
+                        {directHomework}
                       </div>
                     </div>
                   )}
-                  {latestReport.nextReview && (
-                    <div className="rounded-xl bg-[#F5F9FF] p-4">
-                      <div className="text-[12.5px] font-extrabold text-[#0032C4]">
-                        واجب المراجعة
-                      </div>
-                      <div
-                        className="mt-1 text-[16.5px] font-bold text-[#0A192F]"
-                        style={{ fontFamily: 'var(--font-quran)' }}
-                      >
-                        {latestReport.nextReview}
-                      </div>
+                  {(latestReport?.nextHifz || latestReport?.nextReview) && (
+                    <div className="grid gap-3.5 sm:grid-cols-2">
+                      {latestReport.nextHifz && (
+                        <div className="rounded-xl bg-amber-50/90 p-4">
+                          <div className="text-[12.5px] font-extrabold text-amber-800">
+                            واجب الحفظ الجديد
+                          </div>
+                          <div
+                            className="mt-1 text-[16.5px] font-bold text-[#0A192F]"
+                            style={{ fontFamily: 'var(--font-quran)' }}
+                          >
+                            {latestReport.nextHifz}
+                          </div>
+                        </div>
+                      )}
+                      {latestReport.nextReview && (
+                        <div className="rounded-xl bg-[#F5F9FF] p-4">
+                          <div className="text-[12.5px] font-extrabold text-[#0032C4]">
+                            واجب المراجعة
+                          </div>
+                          <div
+                            className="mt-1 text-[16.5px] font-bold text-[#0A192F]"
+                            style={{ fontFamily: 'var(--font-quran)' }}
+                          >
+                            {latestReport.nextReview}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                  {(latestReport?.teacherNote || student?.notes) && (
+                    <div className="rounded-xl border border-[#E6EFFC] bg-[#F8FBFF] p-4 text-[13.5px] leading-relaxed text-slate-700">
+                      <span className="font-extrabold text-[#00238F]">توجيه المعلم: </span>
+                      <span className="whitespace-pre-line">
+                        {latestReport?.teacherNote || student?.notes}
+                      </span>
                     </div>
                   )}
                 </div>
               ) : (
                 <p className="py-4 text-[13.5px] text-slate-500">
-                  لا توجد واجبات محدّدة في آخر تقرير حتى الآن.
+                  لا توجد واجبات محدّدة حتى الآن. ستظهر هنا فور تحديث معلمك أو اعتماد أول تقرير حصة.
                 </p>
               )}
             </div>
@@ -759,7 +937,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
                           </div>
                         )}
                         <div className="mt-0.5 text-[11.5px] font-semibold text-slate-500">
-                          {toArabicDigits(m.sessionDate)}
+                          {formatArabicShortSessionDate(m.sessionDate)}
                         </div>
                       </div>
                       <BookOpen className="h-4 w-4 shrink-0 text-[#0032C4]" aria-hidden="true" />

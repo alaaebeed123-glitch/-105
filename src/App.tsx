@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Home, UserCheck, X } from 'lucide-react';
+import { Home, UserCheck } from 'lucide-react';
 import {
   clearActiveTeachingStudent,
   useActiveTeachingStudent,
@@ -1319,45 +1319,6 @@ function AppContent() {
           </div>
         </header>
 
-        {!isStudentRole && activeTeachingStudent && !isPortalView && (
-          <div
-            dir="rtl"
-            className="mx-auto mt-2 mb-1 flex w-fit max-w-[calc(100%-24px)] flex-wrap items-center justify-center gap-2 rounded-2xl border border-white/30 bg-[#0A257A]/80 px-3.5 py-1.5 text-[12.5px] font-bold text-white shadow-[0_10px_24px_-12px_rgba(2,14,72,0.55)] backdrop-blur-md"
-          >
-            <span className="inline-flex items-center gap-1.5 text-amber-200">
-              <UserCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>جلسة الطالب:</span>
-            </span>
-            <span className="font-extrabold text-white">{activeTeachingStudent.name}</span>
-            <button
-              type="button"
-              onClick={() =>
-                navigateView('home', undefined, {
-                  portalSection: 'students',
-                  portalStudentId: activeTeachingStudent.id,
-                })
-              }
-              className="cursor-pointer rounded-lg bg-white/15 px-2.5 py-0.5 text-[11.5px] font-extrabold text-white transition hover:bg-white/25"
-            >
-              ملف الطالب
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                clearActiveTeachingStudent();
-                if (isTeacherExperience && TEACHER_SESSION_LOCKED_VIEWS.has(appView)) {
-                  navigateView('home');
-                }
-              }}
-              aria-label="إنهاء جلسة الطالب الحالية"
-              title="إنهاء جلسة الطالب"
-              className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-lg text-white/75 transition hover:bg-white/15 hover:text-white"
-            >
-              <X className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
-          </div>
-        )}
-
         {isTeacherProgramLocked && (
           <div
             dir="rtl"
@@ -1567,6 +1528,7 @@ function AppContent() {
             >
               <ReportsProgram
                 isActive={appView === 'reports'}
+                submitAsTeacher={isAdminRole && adminPreviewPortal === 'teacher'}
                 onOpenMushaf={() => {
                   setReturnToReportFromMushaf(true);
                   navigateView('mushaf');

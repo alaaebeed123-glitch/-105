@@ -49,6 +49,8 @@ interface AcademyReportsArchiveProps {
   reportsOverride?: AcademyReportRecord[];
   onOpenMushaf?: () => void;
   onCreateNewReport?: () => void;
+  initialReportId?: string | null;
+  onConsumeInitialReportId?: () => void;
 }
 
 type AdminFilterKey =
@@ -169,6 +171,8 @@ export const AcademyReportsArchive: React.FC<AcademyReportsArchiveProps> = ({
   reportsOverride,
   onOpenMushaf,
   onCreateNewReport,
+  initialReportId,
+  onConsumeInitialReportId,
 }) => {
   const { user, academyReports, academyReportChecklists } = useFirebaseAuth();
   const [searchQuery, setSearchQuery] = useState('');
@@ -406,6 +410,14 @@ export const AcademyReportsArchive: React.FC<AcademyReportsArchiveProps> = ({
     },
     [assetsCache, ensureAssetsLoaded]
   );
+
+  useEffect(() => {
+    if (!initialReportId) return;
+    const target = effectiveReports.find((rep) => rep.id === initialReportId);
+    if (!target) return;
+    handleOpenPreview(target);
+    onConsumeInitialReportId?.();
+  }, [initialReportId, effectiveReports, handleOpenPreview, onConsumeInitialReportId]);
 
   const handleDownloadPdf = useCallback(
     async (rep: AcademyReportRecord, inModal = false) => {
@@ -1497,35 +1509,39 @@ export const AcademyReportsArchive: React.FC<AcademyReportsArchiveProps> = ({
             }}
           >
             {/* Sticky Modal Header */}
-            <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-white/15 bg-[#001B6B] px-4 py-3 text-white shadow-md sm:px-6">
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
+            <header className="flex shrink-0 flex-nowrap items-center justify-between gap-2.5 border-b border-white/15 bg-[#001B6B] px-3.5 pb-2.5 pt-[max(0.65rem,env(safe-area-inset-top))] text-white shadow-md sm:gap-3 sm:px-6 sm:py-3">
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2">
                   <h2
-                    className="truncate text-[17px] font-extrabold text-white"
+                    className="truncate text-[15px] font-extrabold text-white sm:text-[17px]"
                     style={{ fontFamily: 'var(--font-display)' }}
                   >
                     {mode === 'student'
                       ? activeReport.surahSummary || 'تقرير الحصة'
                       : `معاينة تقرير: ${activeReport.studentName}`}
                   </h2>
-                  {mode !== 'student' && renderStatusPill(getEffectiveApprovalStatus(activeReport))}
+                  {mode !== 'student' && (
+                    <span className="hidden sm:inline-flex">
+                      {renderStatusPill(getEffectiveApprovalStatus(activeReport))}
+                    </span>
+                  )}
                 </div>
-                <p className="text-[12px] font-semibold text-blue-100">
-                  {toArabicDigits(activeReport.sessionDate)} · {activeReport.teacherName || 'المعلم'}
+                <p className="mt-0.5 truncate text-[11.5px] font-semibold text-blue-100/90 sm:text-[12px]">
+                  {formatArabicShortSessionDate(activeReport.sessionDate)} · {activeReport.teacherName || 'المعلم'}
                 </p>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
                 <button
                   type="button"
                   disabled={exportingPdfId === activeReport.id}
                   onClick={() => void handleDownloadPdf(activeReport, true)}
-                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-white px-4 py-2 text-[12.5px] font-extrabold text-[#00238F] shadow-xs transition hover:bg-[#EEF4FF] disabled:opacity-60"
+                  className="inline-flex h-9 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl bg-white px-3 text-[12px] font-extrabold text-[#00238F] shadow-xs transition hover:bg-[#EEF4FF] disabled:opacity-60 sm:px-4 sm:text-[12.5px]"
                 >
                   {exportingPdfId === activeReport.id ? (
                     <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
                   ) : (
-                    <Download className="h-4 w-4" aria-hidden="true" />
+                    <Download className="h-3.5 w-3.5 sm:h-4 sm:w-4" aria-hidden="true" />
                   )}
                   <span>
                     {exportingPdfId === activeReport.id ? 'جاري التجهيز...' : 'تنزيل PDF'}
@@ -1534,7 +1550,7 @@ export const AcademyReportsArchive: React.FC<AcademyReportsArchiveProps> = ({
                 <button
                   type="button"
                   onClick={() => setActiveReportId(null)}
-                  className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl bg-white/12 text-white transition hover:bg-white/25"
+                  className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-xl bg-white/12 text-white transition hover:bg-white/25"
                   aria-label="إغلاق المعاينة"
                 >
                   <X className="h-5 w-5" aria-hidden="true" />
@@ -1543,7 +1559,7 @@ export const AcademyReportsArchive: React.FC<AcademyReportsArchiveProps> = ({
             </header>
 
             {/* Scrollable Body */}
-            <div className="flex-1 overflow-y-auto p-4 sm:p-6">
+            <div className="flex-1 overflow-y-auto px-2.5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-3 sm:p-6">
               {modalNotice && (
                 <div
                   className={`mx-auto mb-4 flex max-w-6xl items-center gap-2 rounded-xl border px-4 py-3 text-[13px] font-bold shadow-sm ${

@@ -2312,6 +2312,21 @@ export async function publishAcademyReportForStudent(
   }
 }
 
+export async function deleteAcademyReport(reportId: string): Promise<void> {
+  const safeId = (reportId || '').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 128);
+  if (!safeId) return;
+  const path = `academyReports/${safeId}`;
+  try {
+    await deleteDoc(doc(db, 'academyReports', safeId));
+    await Promise.all([
+      deleteDoc(doc(db, 'academyReportAssets', safeId)).catch(() => {}),
+      deleteDoc(doc(db, 'academyReportChecklists', safeId)).catch(() => {}),
+    ]);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
 async function compressDataUrlJpeg(
   srcDataUrl: string,
   maxWidth: number,

@@ -304,8 +304,10 @@ export const PrintableAcademyReportSheet = React.forwardRef<
     <div
       ref={ref}
       dir="rtl"
-      className={`report-sheet-paper is-direct-edit is-institutional-sheet is-exporting ${
-        !forPdfExport ? '!rounded-2xl !border !border-[#D6E4FA] !shadow-[0_18px_42px_-16px_rgba(0,18,86,0.3)]' : ''
+      className={`report-sheet-paper is-direct-edit is-institutional-sheet ${
+        forPdfExport
+          ? 'is-exporting'
+          : '!rounded-2xl !border !border-[#D6E4FA] !shadow-[0_18px_42px_-16px_rgba(0,18,86,0.3)]'
       }`}
     >
       {/* Page 1: Full-Page Editorial Royal Cobalt Cover Page (100% Exact Original Design) */}
@@ -813,8 +815,8 @@ export const PrintableAcademyReportSheet = React.forwardRef<
   }
 
   return (
-    <div className="w-full overflow-x-auto pb-3">
-      <div className="mx-auto w-fit">{sheetNode}</div>
+    <div className="w-full overflow-x-clip pb-3">
+      <div className="mx-auto w-full max-w-[794px]">{sheetNode}</div>
     </div>
   );
 });

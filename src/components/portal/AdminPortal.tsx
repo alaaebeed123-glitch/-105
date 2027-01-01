@@ -54,6 +54,7 @@ import { ChecklistTemplatesManager } from './ChecklistTemplatesManager';
 import { TrialBookingsPanel } from './TrialBookingsPanel';
 import { BrandKitStudio } from './BrandKitStudio';
 import {
+  formatArabicShortSessionDate,
   getTimeGreeting,
   getTodayDayId,
 } from './portalScheduleUtils';
@@ -1001,7 +1002,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                                   : 'غائب'}
                           </span>
                           <span className="text-[12px] font-semibold tabular-nums text-slate-400">
-                            · {toArabicDigits(log.sessionDate)}
+                            · {formatArabicShortSessionDate(log.sessionDate)}
                           </span>
                         </div>
                         <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px] font-semibold text-slate-500">
