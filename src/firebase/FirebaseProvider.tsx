@@ -67,6 +67,76 @@ import {
 } from './academyStore';
 
 const PENDING_INVITE_STORAGE_KEY = 'haqq_pending_invite_token_v1';
+const CACHED_IDENTITY_STORAGE_KEY = 'haqq_cached_identity_v1';
+const CACHED_IDENTITY_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+interface CachedIdentityPayload {
+  uid: string;
+  email: string;
+  identity: ResolvedAcademyIdentity;
+  cachedAt: number;
+}
+
+function readCachedIdentity(uid: string, email: string): ResolvedAcademyIdentity | null {
+  if (typeof window === 'undefined' || !uid || !email) return null;
+  try {
+    const raw = window.localStorage.getItem(CACHED_IDENTITY_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<CachedIdentityPayload>;
+    if (
+      !parsed ||
+      parsed.uid !== uid ||
+      parsed.email !== email ||
+      typeof parsed.cachedAt !== 'number' ||
+      Date.now() - parsed.cachedAt > CACHED_IDENTITY_TTL_MS ||
+      !parsed.identity ||
+      (parsed.identity.role !== 'admin' &&
+        parsed.identity.role !== 'teacher' &&
+        parsed.identity.role !== 'student')
+    ) {
+      return null;
+    }
+    return parsed.identity;
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedIdentity(
+  uid: string,
+  email: string,
+  resolved: ResolvedAcademyIdentity
+): void {
+  if (typeof window === 'undefined' || !uid || !email) return;
+  try {
+    if (
+      resolved.role === 'admin' ||
+      resolved.role === 'teacher' ||
+      resolved.role === 'student'
+    ) {
+      const payload: CachedIdentityPayload = {
+        uid,
+        email,
+        identity: resolved,
+        cachedAt: Date.now(),
+      };
+      window.localStorage.setItem(CACHED_IDENTITY_STORAGE_KEY, JSON.stringify(payload));
+    } else {
+      window.localStorage.removeItem(CACHED_IDENTITY_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore storage issues
+  }
+}
+
+function clearCachedIdentity(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.removeItem(CACHED_IDENTITY_STORAGE_KEY);
+  } catch {
+    // Ignore storage issues
+  }
+}
 
 function readInitialInviteToken(): string | null {
   if (typeof window === 'undefined') return null;
@@ -774,6 +844,7 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
 
   const signOutUser = useCallback(async () => {
     setAuthError(null);
+    clearCachedIdentity();
     syncGenerationRef.current += 1;
     if (pushTimerRef.current !== null) {
       window.clearTimeout(pushTimerRef.current);

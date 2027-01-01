@@ -86,7 +86,7 @@ const MushafSearchModalInner: React.FC<MushafSearchModalProps> = ({
           inputRef.current?.select();
         }
       },
-      isPhone ? 150 : 30
+      isPhone ? 90 : 25
     );
     return () => window.clearTimeout(t);
   }, [isOpen]);
@@ -171,7 +171,7 @@ const MushafSearchModalInner: React.FC<MushafSearchModalProps> = ({
       >
         <header className="mushaf-search-header">
           <div className="mushaf-search-input-wrap">
-            <Search className="mushaf-search-icon w-4 h-4" aria-hidden="true" />
+            <Search className="mushaf-search-icon w-[18px] h-[18px]" strokeWidth={2.1} aria-hidden="true" />
             <input
               ref={inputRef}
               type="text"
@@ -196,10 +196,11 @@ const MushafSearchModalInner: React.FC<MushafSearchModalProps> = ({
                 }}
                 aria-label="مسح البحث"
               >
-                <X className="w-3.5 h-3.5" />
+                <X className="w-3.5 h-3.5" strokeWidth={2.3} />
               </button>
             )}
           </div>
+          <span className="mushaf-search-header-divider" aria-hidden="true" />
           <button
             type="button"
             className="mushaf-modal-close-btn"
@@ -207,7 +208,7 @@ const MushafSearchModalInner: React.FC<MushafSearchModalProps> = ({
             aria-label="إغلاق البحث"
             title="إغلاق (Esc)"
           >
-            <X className="w-4 h-4" />
+            <X className="w-[17px] h-[17px]" strokeWidth={2.1} />
           </button>
         </header>
 

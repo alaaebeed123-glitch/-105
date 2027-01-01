@@ -893,114 +893,118 @@ export async function resolveUserAcademyIdentity(user: User): Promise<ResolvedAc
     return { role: 'unassigned', teacherProfile: null, studentProfile: null };
   }
 
-  // 1. Check primary bootstrapped admin
+  // 1. Check primary bootstrapped admin (instant, zero network calls)
   if (BOOTSTRAP_ADMIN_EMAILS.has(email) && user.emailVerified) {
     return { role: 'admin', teacherProfile: null, studentProfile: null };
   }
 
-  // 2. Check explicit /admins/{uid}
-  try {
-    const adminSnap = await getDoc(doc(db, 'admins', user.uid));
-    if (adminSnap.exists()) {
-      return { role: 'admin', teacherProfile: null, studentProfile: null };
-    }
-  } catch {
-    // Non-admin or missing doc; continue checking teacher/student
+  const validEmail = isValidEmailAddress(email);
+
+  // Run all remaining role lookups in parallel (1 network round trip instead of 4 sequential trips)
+  const adminPromise = getDoc(doc(db, 'admins', user.uid))
+    .then((snap) => snap.exists())
+    .catch(() => false);
+
+  const teacherPromise = validEmail
+    ? getDoc(doc(db, 'academyTeachers', email))
+        .then((snap) => (snap.exists() ? parseTeacherDoc(snap.data(), snap.id) : null))
+        .catch(() => null)
+    : Promise.resolve(null);
+
+  const studentByUidPromise = getDocs(
+    query(collection(db, 'academyStudents'), where('studentUid', '==', user.uid), limit(10))
+  )
+    .then((snap) =>
+      snap.empty ? null : snap.docs.map((d) => parseStudentDoc(d.data(), d.id))
+    )
+    .catch(() => null);
+
+  const studentByEmailPromise = validEmail
+    ? getDocs(
+        query(collection(db, 'academyStudents'), where('studentEmail', '==', email), limit(10))
+      )
+        .then((snap) => ({
+          records: snap.empty ? null : snap.docs.map((d) => parseStudentDoc(d.data(), d.id)),
+          error: null as unknown,
+        }))
+        .catch((error) => ({ records: null as AcademyStudentRecord[] | null, error }))
+    : Promise.resolve({ records: null as AcademyStudentRecord[] | null, error: null as unknown });
+
+  const [isExplicitAdmin, teacherProfile, uidStudents, emailStudentRes] = await Promise.all([
+    adminPromise,
+    teacherPromise,
+    studentByUidPromise,
+    studentByEmailPromise,
+  ]);
+
+  // 2. Explicit /admins/{uid}
+  if (isExplicitAdmin) {
+    return { role: 'admin', teacherProfile: null, studentProfile: null };
   }
 
-  // 3. Check /academyTeachers/{email}
-  if (isValidEmailAddress(email)) {
-    try {
-      const teacherRef = doc(db, 'academyTeachers', email);
-      const teacherSnap = await getDoc(teacherRef);
-      if (teacherSnap.exists()) {
-        const teacherProfile = parseTeacherDoc(teacherSnap.data(), teacherSnap.id);
-        if (teacherProfile.status === 'active') {
-          // Lazily link Firebase UID & photo on first sign-in (best-effort)
-          const nextPhoto = (user.photoURL || '').slice(0, 500);
-          if (teacherProfile.uid !== user.uid || (nextPhoto && teacherProfile.photoURL !== nextPhoto)) {
-            void updateDoc(teacherRef, {
-              uid: user.uid,
-              photoURL: nextPhoto,
-              updatedAt: serverTimestamp(),
-            }).catch(() => {});
-          }
-          return {
-            role: 'teacher',
-            teacherProfile: { ...teacherProfile, uid: user.uid, photoURL: nextPhoto || teacherProfile.photoURL },
-            studentProfile: null,
-          };
-        }
-        return {
-          role: 'unassigned',
-          isDisabledTeacher: true,
-          teacherProfile,
-          studentProfile: null,
-        };
-      }
-    } catch {
-      // Continue to student check
-    }
-  }
-
-  // 4a. Check /academyStudents where studentUid == user.uid (opaque link — zero email PII on teacher docs)
-  try {
-    const studentUidQ = query(
-      collection(db, 'academyStudents'),
-      where('studentUid', '==', user.uid),
-      limit(10)
-    );
-    const uidSnap = await getDocs(studentUidQ);
-    if (!uidSnap.empty) {
-      const records = uidSnap.docs.map((d) => parseStudentDoc(d.data(), d.id));
-      const activeRecord = records.find((r) => r.status === 'active') || null;
-      if (activeRecord) {
-        return {
-          role: 'student',
-          teacherProfile: null,
-          studentProfile: activeRecord,
-        };
+  // 3. /academyTeachers/{email}
+  if (teacherProfile) {
+    if (teacherProfile.status === 'active') {
+      const nextPhoto = (user.photoURL || '').slice(0, 500);
+      if (teacherProfile.uid !== user.uid || (nextPhoto && teacherProfile.photoURL !== nextPhoto)) {
+        void updateDoc(doc(db, 'academyTeachers', email), {
+          uid: user.uid,
+          photoURL: nextPhoto,
+          updatedAt: serverTimestamp(),
+        }).catch(() => {});
       }
       return {
-        role: 'unassigned',
-        isArchivedStudent: true,
-        teacherProfile: null,
-        studentProfile: records[0] || null,
+        role: 'teacher',
+        teacherProfile: { ...teacherProfile, uid: user.uid, photoURL: nextPhoto || teacherProfile.photoURL },
+        studentProfile: null,
       };
     }
-  } catch {
-    // Continue to legacy email lookup below
+    return {
+      role: 'unassigned',
+      isDisabledTeacher: true,
+      teacherProfile,
+      studentProfile: null,
+    };
   }
 
-  // 4b. Legacy fallback: check /academyStudents where studentEmail == email
-  if (isValidEmailAddress(email)) {
-    try {
-      const studentQ = query(
-        collection(db, 'academyStudents'),
-        where('studentEmail', '==', email),
-        limit(10)
-      );
-      const studentSnap = await getDocs(studentQ);
-      if (!studentSnap.empty) {
-        const records = studentSnap.docs.map((d) => parseStudentDoc(d.data(), d.id));
-        const activeRecord = records.find((r) => r.status === 'active') || null;
-        if (activeRecord) {
-          return {
-            role: 'student',
-            teacherProfile: null,
-            studentProfile: activeRecord,
-          };
-        }
-        return {
-          role: 'unassigned',
-          isArchivedStudent: true,
-          teacherProfile: null,
-          studentProfile: records[0] || null,
-        };
-      }
-    } catch (error) {
-      handleFirestoreError(error, OperationType.LIST, 'academyStudents');
+  // 4a. /academyStudents where studentUid == user.uid
+  if (uidStudents && uidStudents.length > 0) {
+    const activeRecord = uidStudents.find((r) => r.status === 'active') || null;
+    if (activeRecord) {
+      return {
+        role: 'student',
+        teacherProfile: null,
+        studentProfile: activeRecord,
+      };
     }
+    return {
+      role: 'unassigned',
+      isArchivedStudent: true,
+      teacherProfile: null,
+      studentProfile: uidStudents[0] || null,
+    };
+  }
+
+  // 4b. Legacy fallback: /academyStudents where studentEmail == email
+  if (emailStudentRes.records && emailStudentRes.records.length > 0) {
+    const activeRecord = emailStudentRes.records.find((r) => r.status === 'active') || null;
+    if (activeRecord) {
+      return {
+        role: 'student',
+        teacherProfile: null,
+        studentProfile: activeRecord,
+      };
+    }
+    return {
+      role: 'unassigned',
+      isArchivedStudent: true,
+      teacherProfile: null,
+      studentProfile: emailStudentRes.records[0] || null,
+    };
+  }
+
+  if (emailStudentRes.error) {
+    handleFirestoreError(emailStudentRes.error, OperationType.LIST, 'academyStudents');
   }
 
   return { role: 'unassigned', teacherProfile: null, studentProfile: null };

@@ -28,14 +28,14 @@
     <link rel="preload" href="/fonts/hafs.18.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Baloo+Bhaijaan+2:wght@500;600;700;800&family=Cairo:wght@400;500;600;700;800;900&family=Amiri:ital,wght@0,400;0,700;1,400&family=Amiri+Quran&family=Scheherazade+New:wght@400;500;600;700&family=Noto+Naskh+Arabic:wght@400;500;600;700&family=Lemonada:wght@400;500;600;700;800&family=Reem+Kufi:wght@500;600;700;800&family=Tajawal:wght@500;700;800;900&family=Almarai:wght@700;800&family=Zain:ital,wght@0,700;0,800;0,900&family=Kufam:ital,wght@0,700;0,800;0,900&display=block" rel="stylesheet" crossorigin="anonymous">
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Baloo+Bhaijaan+2:wght@500;600;700;800&family=Cairo:wght@400;500;600;700;800;900&family=Amiri:ital,wght@0,400;0,700;1,400&family=Amiri+Quran&family=Scheherazade+New:wght@400;500;600;700&family=Noto+Naskh+Arabic:wght@400;500;600;700&family=Lemonada:wght@400;500;600;700;800&family=Reem+Kufi:wght@500;600;700;800&family=Tajawal:wght@500;700;800;900&family=Almarai:wght@700;800&family=Zain:ital,wght@0,700;0,800;0,900&family=Kufam:ital,wght@0,700;0,800;0,900&display=swap" rel="stylesheet" crossorigin="anonymous">
     <style>
       html.fonts-pending #root {
         opacity: 0;
       }
       html.fonts-ready #root {
         opacity: 1;
-        transition: opacity 0.14s ease-out;
+        transition: opacity 0.1s ease-out;
       }
     </style>
     <script>
@@ -56,24 +56,13 @@
           root.classList.remove('fonts-pending');
           root.classList.add('fonts-ready');
         };
-        var fallbackTimer = window.setTimeout(reveal, 1500);
+        var fallbackTimer = window.setTimeout(reveal, 280);
         try {
           if (document.fonts && typeof document.fonts.load === 'function') {
             var sample = 'بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ';
             Promise.all([
-              document.fonts.load('700 16px "Cairo"', sample).catch(function () {}),
-              document.fonts.load('800 16px "Cairo"', sample).catch(function () {}),
-              document.fonts.load('900 16px "Cairo"', sample).catch(function () {}),
-              document.fonts.load('700 32px "Zain"', sample).catch(function () {}),
-              document.fonts.load('800 32px "Zain"', sample).catch(function () {}),
-              document.fonts.load('900 32px "Zain"', sample).catch(function () {}),
-              document.fonts.load('800 32px "Kufam"', sample).catch(function () {}),
-              document.fonts.load('700 24px "Almarai"', sample).catch(function () {}),
-              document.fonts.load('800 32px "Almarai"', sample).catch(function () {}),
-              document.fonts.load('700 24px "IBM Plex Sans Arabic"', sample).catch(function () {}),
-              document.fonts.load('400 18px "Amiri"', sample).catch(function () {}),
-              document.fonts.load('16px "UthmanicHafs"', sample).catch(function () {}),
-              document.fonts.ready.catch(function () {})
+              document.fonts.load('700 16px "IBM Plex Sans Arabic"', sample).catch(function () {}),
+              document.fonts.load('16px "UthmanicHafs"', sample).catch(function () {})
             ]).then(function () {
               window.clearTimeout(fallbackTimer);
               reveal();

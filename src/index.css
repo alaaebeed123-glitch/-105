@@ -16802,13 +16802,14 @@ html.is-vv-zooming .apple-annotation-portal .apple-nib-svg,
   }
 
   .tafsir-modal-scrim {
-    /* Light top-clear dim with NO blur so the highlighted ayah & iPhone status bar stay crisp */
+    /* Keep both top & bottom safe areas clear on light themes so iPhone Safari never darkens top/bottom bars */
     background: linear-gradient(
       to bottom,
       rgba(4, 10, 24, 0) 0%,
-      rgba(4, 10, 24, 0.06) max(46px, env(safe-area-inset-top, 0px)),
-      rgba(4, 10, 24, 0.18) 30%,
-      rgba(4, 10, 24, 0.26) 100%
+      rgba(4, 10, 24, 0.05) max(46px, env(safe-area-inset-top, 0px)),
+      rgba(4, 10, 24, 0.16) 30%,
+      rgba(4, 10, 24, 0.18) calc(100% - max(78px, env(safe-area-inset-bottom, 0px))),
+      rgba(4, 10, 24, 0) 100%
     );
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
@@ -18615,15 +18616,28 @@ html.is-vv-zooming .apple-annotation-portal .apple-nib-svg,
   }
 
   .audio-modal-scrim {
+    /* Keep both top & bottom safe areas clear on light themes so iPhone Safari never darkens top/bottom bars */
     background: linear-gradient(
       to bottom,
       rgba(8, 18, 42, 0) 0%,
-      rgba(8, 18, 42, 0.1) max(46px, env(safe-area-inset-top, 0px)),
-      rgba(8, 18, 42, 0.32) 32%,
-      rgba(8, 18, 42, 0.42) 100%
+      rgba(8, 18, 42, 0.06) max(46px, env(safe-area-inset-top, 0px)),
+      rgba(8, 18, 42, 0.2) 32%,
+      rgba(8, 18, 42, 0.2) calc(100% - max(78px, env(safe-area-inset-bottom, 0px))),
+      rgba(8, 18, 42, 0) 100%
     );
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
+  }
+
+  .audio-modal-scrim[data-mushaf-theme="sepia"] {
+    background: linear-gradient(
+      to bottom,
+      rgba(58, 34, 14, 0) 0%,
+      rgba(58, 34, 14, 0.06) max(46px, env(safe-area-inset-top, 0px)),
+      rgba(58, 34, 14, 0.2) 32%,
+      rgba(58, 34, 14, 0.2) calc(100% - max(78px, env(safe-area-inset-bottom, 0px))),
+      rgba(58, 34, 14, 0) 100%
+    );
   }
 
   .audio-modal-scrim[data-mushaf-theme="night"] {
@@ -29488,15 +29502,23 @@ textarea,
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 10px 12px;
+  gap: 6px;
+  min-height: 52px;
+  padding: 6px 10px 6px 8px;
   border-bottom: 1px solid var(--search-border);
-  background: var(--search-header-bg);
+  background: var(--search-bg);
 }
 
 .mushaf-search-card.is-bar-only .mushaf-search-header {
   border-bottom-color: transparent;
   background: var(--search-bg);
+}
+
+.mushaf-search-header-divider {
+  width: 1px;
+  height: 22px;
+  background: var(--search-border);
+  flex-shrink: 0;
 }
 
 .mushaf-index-header {
@@ -29514,22 +29536,23 @@ textarea,
   flex: 1 1 auto;
   display: flex;
   align-items: center;
-  gap: 9px;
-  height: 44px;
-  padding: 0 13px;
-  border-radius: 13px;
-  border: 1.5px solid var(--search-input-border);
-  background: var(--search-surface);
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  gap: 10px;
+  height: 40px;
+  padding: 0 6px;
+  border-radius: 12px;
+  border: none;
+  background: transparent;
+  min-width: 0;
 }
 
 .mushaf-search-input-wrap:focus-within {
-  border-color: var(--search-accent);
-  box-shadow: 0 0 0 3px var(--search-accent-soft);
+  border-color: transparent;
+  box-shadow: none;
 }
 
 .mushaf-search-icon {
   color: var(--search-accent);
+  opacity: 0.85;
   flex-shrink: 0;
 }
 
@@ -29541,14 +29564,14 @@ textarea,
   background: transparent;
   color: var(--search-ink);
   font-family: var(--font-body);
-  font-size: 14.5px;
+  font-size: 15px;
   font-weight: 700;
 }
 
 .mushaf-search-input::placeholder {
   color: var(--search-muted);
   font-weight: 600;
-  opacity: 0.85;
+  opacity: 0.82;
 }
 
 .mushaf-search-clear-btn,
@@ -29568,15 +29591,24 @@ textarea,
 }
 
 .mushaf-search-card .mushaf-modal-close-btn {
-  border-color: var(--search-border);
-  background: var(--search-surface);
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  border-color: transparent;
+  background: transparent;
   color: var(--search-muted);
+}
+
+.mushaf-search-card .mushaf-modal-close-btn:hover {
+  background: var(--search-chip-bg);
+  color: var(--search-ink);
+  border-color: transparent;
 }
 
 .mushaf-search-clear-btn {
   width: 26px;
   height: 26px;
-  border-radius: 8px;
+  border-radius: 999px;
   border: none;
   background: var(--search-chip-bg);
   color: var(--search-muted);
@@ -37585,13 +37617,14 @@ body:has(.app-view-host.is-active .games-program-shell) #main-footer {
   }
 
   .mushaf-index-scrim {
-    /* Keep the top safe-area clear on light themes so iPhone Safari does not darken the status bar */
+    /* Keep both top & bottom safe areas clear on light themes so iPhone Safari never darkens top/bottom bars */
     background: linear-gradient(
       to bottom,
       rgba(8, 18, 42, 0) 0%,
-      rgba(8, 18, 42, 0.08) max(46px, env(safe-area-inset-top, 0px)),
-      rgba(8, 18, 42, 0.28) 28%,
-      rgba(8, 18, 42, 0.38) 100%
+      rgba(8, 18, 42, 0.06) max(46px, env(safe-area-inset-top, 0px)),
+      rgba(8, 18, 42, 0.2) 28%,
+      rgba(8, 18, 42, 0.2) calc(100% - max(78px, env(safe-area-inset-bottom, 0px))),
+      rgba(8, 18, 42, 0) 100%
     );
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
@@ -38096,10 +38129,69 @@ body:has(.app-view-host.is-active .games-program-shell) #main-footer {
 }
 
 @media (max-width: 640px), (orientation: landscape) and (max-height: 540px) and (max-width: 1024px) {
-  /* Compact mobile Search modal (top-aligned so keyboard never hides results, no GPU blur) */
+  /* Subtle, paper-matched mobile pull-down-to-search indicator */
+  .mushaf-pull-search-indicator {
+    position: fixed;
+    left: 50%;
+    top: max(12px, env(safe-area-inset-top, 0px));
+    z-index: 90;
+    pointer-events: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 7px 14px;
+    border-radius: 999px;
+    border: 1px solid rgba(15, 34, 92, 0.14);
+    background: rgba(252, 249, 243, 0.96);
+    color: #1E3A8A;
+    font-family: var(--font-body);
+    font-size: 12.5px;
+    font-weight: 800;
+    box-shadow: 0 8px 20px -8px rgba(15, 23, 42, 0.2);
+    transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+  }
+
+  .mushaf-pull-search-indicator[data-mushaf-theme="white"] {
+    background: rgba(255, 255, 255, 0.97);
+    border-color: rgba(17, 24, 39, 0.12);
+    color: #1E40AF;
+  }
+
+  .mushaf-pull-search-indicator[data-mushaf-theme="sepia"] {
+    background: rgba(246, 233, 211, 0.97);
+    border-color: rgba(110, 74, 38, 0.22);
+    color: #6B3E16;
+  }
+
+  .mushaf-pull-search-indicator[data-mushaf-theme="night"] {
+    background: rgba(22, 31, 49, 0.96);
+    border-color: rgba(212, 162, 76, 0.28);
+    color: #E8EEF8;
+    box-shadow: 0 10px 24px -8px rgba(0, 0, 0, 0.55);
+  }
+
+  .mushaf-pull-search-indicator.is-armed {
+    border-color: rgba(30, 64, 175, 0.34);
+    background: #EFF4FF;
+    color: #1E3A8A;
+  }
+
+  .mushaf-pull-search-indicator[data-mushaf-theme="sepia"].is-armed {
+    border-color: rgba(124, 74, 30, 0.42);
+    background: #EAD4B0;
+    color: #4A280B;
+  }
+
+  .mushaf-pull-search-indicator[data-mushaf-theme="night"].is-armed {
+    border-color: rgba(212, 162, 76, 0.55);
+    background: #22304A;
+    color: #FDE68A;
+  }
+
+  /* Compact mobile Search modal (unified harmonious bar; clear top & bottom safe areas for iOS Safari) */
   .mushaf-modal-backdrop.is-search-backdrop {
     align-items: flex-start;
-    padding: max(8px, env(safe-area-inset-top, 0px)) 8px 12px;
+    padding: max(10px, env(safe-area-inset-top, 0px)) 12px 14px;
     background: transparent;
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
@@ -38107,33 +38199,34 @@ body:has(.app-view-host.is-active .games-program-shell) #main-footer {
   }
 
   .mushaf-search-scrim {
-    /* Keep the top safe-area clear on light themes so iPhone Safari does not darken the status bar */
+    /* Keep BOTH top & bottom safe areas clear on light themes so iPhone Safari never darkens top/bottom bars */
     background: linear-gradient(
       to bottom,
       rgba(8, 18, 42, 0) 0%,
-      rgba(8, 18, 42, 0.08) max(46px, env(safe-area-inset-top, 0px)),
-      rgba(8, 18, 42, 0.32) 32%,
-      rgba(8, 18, 42, 0.42) 100%
+      rgba(8, 18, 42, 0.05) max(52px, env(safe-area-inset-top, 0px)),
+      rgba(8, 18, 42, 0.16) 28%,
+      rgba(8, 18, 42, 0.16) calc(100% - max(84px, env(safe-area-inset-bottom, 0px))),
+      rgba(8, 18, 42, 0) 100%
     );
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
   }
 
   .mushaf-search-scrim[data-mushaf-theme="night"] {
-    background: rgba(2, 6, 16, 0.64);
+    background: rgba(2, 6, 16, 0.56);
   }
 
   .mushaf-search-card {
     width: 100%;
-    max-height: calc(100dvh - 20px - env(safe-area-inset-top, 0px));
-    border-radius: 16px;
-    box-shadow: 0 12px 30px -10px rgba(8, 18, 42, 0.26);
+    max-height: calc(100dvh - 24px - env(safe-area-inset-top, 0px));
+    border-radius: 18px;
+    box-shadow: 0 14px 34px -12px rgba(15, 23, 42, 0.2), 0 2px 8px -2px rgba(15, 23, 42, 0.06);
     contain: layout style paint;
     backface-visibility: hidden;
     -webkit-backface-visibility: hidden;
     will-change: transform, opacity;
     opacity: 0;
-    transform: translate3d(0, -24px, 0) scale(0.985);
+    transform: translate3d(0, -18px, 0) scale(0.985);
     transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.18s ease-out;
   }
 
@@ -38143,14 +38236,15 @@ body:has(.app-view-host.is-active .games-program-shell) #main-footer {
   }
 
   .mushaf-search-header {
-    padding: 8px 10px;
-    gap: 8px;
+    min-height: 48px;
+    padding: 5px 10px 5px 6px;
+    gap: 6px;
   }
 
   .mushaf-search-input-wrap {
-    height: 40px;
-    padding: 0 10px;
-    border-radius: 11px;
+    height: 38px;
+    padding: 0 4px;
+    gap: 8px;
   }
 
   .mushaf-search-input {
@@ -38158,21 +38252,21 @@ body:has(.app-view-host.is-active .games-program-shell) #main-footer {
   }
 
   .mushaf-search-results {
-    padding: 6px 10px 10px;
+    padding: 8px 10px 12px;
     gap: 6px;
     -webkit-overflow-scrolling: touch;
     overscroll-behavior: contain;
   }
 
   .mushaf-search-result-row {
-    padding: 9px 11px;
-    border-radius: 11px;
+    padding: 10px 12px;
+    border-radius: 12px;
     gap: 4px;
   }
 
   .mushaf-search-result-snippet {
-    font-size: 16px;
-    line-height: 1.55;
+    font-size: 16.5px;
+    line-height: 1.6;
   }
 
   /* Compact 3-zone top identity bar (Locked Height): Surah/Index (right) | Brand Logo (center) | Search + Bookmark (left) */
@@ -39349,8 +39443,10 @@ body:has(.app-view-host.is-active .games-program-shell) #main-footer {
 }
 
 /* --- Audio Control Modal & Report Range Modal --- */
-.audio-modal-scrim[data-mushaf-theme="sepia"] {
-  background: rgba(58, 34, 14, 0.46);
+@media (min-width: 641px) and (min-height: 541px) {
+  .audio-modal-scrim[data-mushaf-theme="sepia"] {
+    background: rgba(58, 34, 14, 0.46);
+  }
 }
 
 .audio-modal-scrim[data-mushaf-theme="night"] {

@@ -961,6 +961,7 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
   const mobileFloatAppearanceOpen = mobileFloatingBar === 'appearance';
   const mobileFloatAudioOpen = mobileFloatingBar === 'audio';
   const mobileFloatPenOpen = mobileFloatingBar === 'pen';
+  const subSurahRef = useRef<HTMLDivElement>(null);
   const mobileSwipeStartRef = useRef<{ x: number; y: number } | null>(null);
   const mobileTapSuppressedRef = useRef(false);
   const pullSearchArmedRef = useRef(false);
@@ -1293,6 +1294,15 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
         metaAppleBar.setAttribute('content', isNightMobile ? 'black-translucent' : 'default');
       }
       document.documentElement.style.colorScheme = isNightMobile ? 'dark' : 'light';
+      // Match html/body background to active paper tint on mobile so iOS Safari's bottom bar
+      // and overscroll edges never reveal royal-blue or darken
+      if (mq.matches) {
+        document.documentElement.style.backgroundColor = nextColor;
+        document.body.style.backgroundColor = nextColor;
+      } else {
+        document.documentElement.style.backgroundColor = '';
+        document.body.style.backgroundColor = '';
+      }
     };
 
     applyThemeColor();
@@ -1306,8 +1316,32 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
         metaAppleBar.setAttribute('content', 'default');
       }
       document.documentElement.style.colorScheme = 'light';
+      document.documentElement.style.backgroundColor = '';
+      document.body.style.backgroundColor = '';
     };
   }, [isActive, variant, mushafPaperTheme]);
+
+  // Prevent iOS Safari rubber-band bounce & bottom-bar darkening during mobile pull-down-to-search
+  useEffect(() => {
+    const el = subSurahRef.current;
+    if (!el || variant !== 'standalone' || !isActive) return;
+    const onNativeTouchMove = (e: TouchEvent) => {
+      if (!pullSearchArmedRef.current || !mobileSwipeStartRef.current) return;
+      if (e.touches.length !== 1) return;
+      const touch = e.touches[0];
+      const dx = touch.clientX - mobileSwipeStartRef.current.x;
+      const dy = touch.clientY - mobileSwipeStartRef.current.y;
+      if (dy > 12 && dy > Math.abs(dx) * 1.45 && (typeof window === 'undefined' || window.scrollY <= 4)) {
+        if (e.cancelable) {
+          e.preventDefault();
+        }
+      }
+    };
+    el.addEventListener('touchmove', onNativeTouchMove, { passive: false });
+    return () => {
+      el.removeEventListener('touchmove', onNativeTouchMove);
+    };
+  }, [variant, isActive]);
 
   useEffect(() => {
     if (!activePageStorageKey || typeof window === 'undefined') return;
@@ -2119,6 +2153,7 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
     let pendingSaveTimer: number | null = null;
     let pendingLocalStrokes: AnnotationStroke[] | null = null;
     let inFlightWrites = 0;
+    let latestFlushSeq = 0;
 
     const cancelPendingTimer = () => {
       if (pendingSaveTimer !== null) {
@@ -2130,6 +2165,7 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
     const flushToCloud = (strokesToWrite: AnnotationStroke[]) => {
       if (!canWriteCloud || !actorEmail) return;
       const targetSig = computeStrokesSignature(strokesToWrite);
+      const flushSeq = ++latestFlushSeq;
       pendingLocalStrokes = null;
       inFlightWrites += 1;
       void saveStudentMushafPageAnnotations({
@@ -2139,7 +2175,12 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
         actorEmail,
       }).finally(() => {
         inFlightWrites = Math.max(0, inFlightWrites - 1);
-        if (!disposed && inFlightWrites === 0 && pendingLocalStrokes === null) {
+        if (
+          !disposed &&
+          flushSeq === latestFlushSeq &&
+          inFlightWrites === 0 &&
+          pendingLocalStrokes === null
+        ) {
           lastServerSig = targetSig;
         }
       });
@@ -2149,12 +2190,18 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
       if (!canWriteCloud) return;
       pendingLocalStrokes = strokesToWrite;
       cancelPendingTimer();
+      // Leading-edge immediate flush (0ms wait) when idle so single strokes reach the student instantly;
+      // brief 35ms coalesce only while a previous write is already in flight (e.g. rapid strokes/eraser drags).
+      if (inFlightWrites === 0) {
+        flushToCloud(strokesToWrite);
+        return;
+      }
       pendingSaveTimer = window.setTimeout(() => {
         pendingSaveTimer = null;
         if (pendingLocalStrokes !== null) {
           flushToCloud(pendingLocalStrokes);
         }
-      }, 80);
+      }, 35);
     };
 
     const unsubRemote = subscribeStudentMushafPageAnnotations(
@@ -6073,6 +6120,7 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
 
   return (
     <div
+      ref={subSurahRef}
       className={`sub-panel active ${
         isStandalone
           ? `${isEffectivePractice ? 'is-practice-mode' : 'is-reading-mode'} ${pageTurn ? 'is-turning' : ''} ${
@@ -7875,21 +7923,21 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
                       )}
                     </div>
 
-                    {isStandalone && pullSearchDistance >= 22 && (
+                    {isStandalone && pullSearchDistance >= 24 && (
                       <div
                         dir="rtl"
                         aria-hidden="true"
-                        className={`pointer-events-none fixed left-1/2 top-4 z-[90] flex -translate-x-1/2 items-center gap-2 rounded-2xl border px-3.5 py-2 text-xs font-extrabold shadow-lg transition-colors duration-150 ${
-                          pullSearchDistance >= 70
-                            ? 'border-[#0035D1] bg-[#0035D1] text-white'
-                            : 'border-[#0035D1]/20 bg-white/95 text-[#0B1F5E]'
+                        data-mushaf-theme={mushafPaperTheme}
+                        className={`mushaf-pull-search-indicator ${
+                          pullSearchDistance >= 70 ? 'is-armed' : ''
                         }`}
                         style={{
-                          transform: `translate(-50%, ${Math.min(46, Math.round((pullSearchDistance - 22) * 0.55))}px)`,
+                          opacity: Math.min(1, (pullSearchDistance - 24) / 30),
+                          transform: `translate3d(-50%, ${Math.min(34, Math.round((pullSearchDistance - 24) * 0.45))}px, 0)`,
                         }}
                       >
-                        <Search className="h-3.5 w-3.5 shrink-0" strokeWidth={2.4} />
-                        <span>{pullSearchDistance >= 70 ? 'أفلت لفتح البحث' : 'اسحب لأسفل للبحث'}</span>
+                        <Search className="h-3.5 w-3.5 shrink-0" strokeWidth={2.2} />
+                        <span>{pullSearchDistance >= 70 ? 'أفلت للبحث' : 'اسحب للبحث'}</span>
                       </div>
                     )}
 
