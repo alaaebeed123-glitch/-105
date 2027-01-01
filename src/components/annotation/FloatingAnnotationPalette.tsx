@@ -6345,8 +6345,11 @@ export const FloatingAnnotationPalette: React.FC = () => {
     if (isExportingPdf) return;
     if (mushafExportProvider) {
       if (exportScope === 'current') {
+        const currentSurfaceId = mushafExportProvider.getPageSurfaceId
+          ? mushafExportProvider.getPageSurfaceId(mushafExportProvider.currentPage)
+          : `mushaf:page:${mushafExportProvider.currentPage}`;
         await exportCurrentSurface({
-          surfaceId: `mushaf:page:${mushafExportProvider.currentPage}`,
+          surfaceId: currentSurfaceId,
           format: effectiveExportFormat,
           includeAnnotations: exportIncludeAnnotations,
         });

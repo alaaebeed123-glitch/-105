@@ -450,7 +450,7 @@ function shouldIncludeReportDomNode(node: Node): boolean {
 
 export function buildExportFilename(surfaceId: string, format: ExportFileFormat = 'pdf'): string {
   const ext = format === 'png' ? 'png' : 'pdf';
-  const mushafMatch = surfaceId.match(/^mushaf:page:(\d+)$/);
+  const mushafMatch = surfaceId.match(/^mushaf:(?:student:[^:]+:)?page:(\d+)$/);
   if (mushafMatch) {
     return `safara-mushaf-page-${mushafMatch[1]}.${ext}`;
   }

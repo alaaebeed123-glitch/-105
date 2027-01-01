@@ -1235,6 +1235,58 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "AcademyMushafAnnotationPage": {
+      "title": "AcademyMushafAnnotationPage",
+      "description": "Per-student, per-page Mushaf pen and highlighter strokes synced from teacher/admin to student devices in real time.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Document ID in format page_<pageNum>."
+        },
+        "studentId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Parent academyStudents document ID."
+        },
+        "pageNum": {
+          "type": "number",
+          "description": "Mushaf page number (1..604)."
+        },
+        "strokes": {
+          "type": "array",
+          "description": "Bounded list (max 300) of normalized pen/highlighter stroke maps."
+        },
+        "updatedByEmail": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 180,
+          "description": "Verified lowercase email of the teacher or admin who last saved this page."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "studentId",
+        "pageNum",
+        "strokes",
+        "updatedByEmail",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -1257,6 +1309,10 @@
     "/academyStudents/{studentId}": {
       "schema": { "$ref": "#/entities/AcademyStudent" },
       "description": "Multi-tenant student accounts linked via opaque studentUid (or legacy email) and assigned teachers."
+    },
+    "/academyStudents/{studentId}/mushafAnnotations/{pageId}": {
+      "schema": { "$ref": "#/entities/AcademyMushafAnnotationPage" },
+      "description": "Per-student Mushaf page pen/highlighter annotations written by admin or assigned teacher and synced read-only to the student."
     },
     "/academyReports/{reportId}": {
       "schema": { "$ref": "#/entities/AcademyReport" },

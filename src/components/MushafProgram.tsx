@@ -159,7 +159,13 @@ import {
 import { useStudentProfiles } from './students/studentStore';
 import { useActiveTeachingStudent } from './students/activeStudentSession';
 import { useFirebaseAuth } from '../firebase/FirebaseProvider';
-import { updateAcademyStudent } from '../firebase/academyStore';
+import { normalizeEmail, updateAcademyStudent } from '../firebase/academyStore';
+import {
+  buildMushafPageSurfaceId,
+  computeStrokesSignature,
+  saveStudentMushafPageAnnotations,
+  subscribeStudentMushafPageAnnotations,
+} from '../firebase/mushafAnnotationsStore';
 
 export interface MushafPracticeConfig {
   targetLetters: string[];
@@ -182,6 +188,7 @@ export interface MushafProgramProps {
   onPlayChime?: (success: boolean) => void;
   onTriggerConfetti?: () => void;
   canSendToReport?: boolean;
+  studentIdOverride?: string;
   onGoHome?: () => void;
   onOpenReports?: () => void;
 }
@@ -805,6 +812,7 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
   onPlayChime,
   onTriggerConfetti,
   canSendToReport,
+  studentIdOverride,
   onGoHome,
   onOpenReports,
 }) => {
@@ -880,6 +888,8 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
     setPaletteOpen: setAnnotationPaletteOpen,
     registerMushafExportProvider,
     getSurfaceStrokes,
+    hydrateSurfaceFromCloud,
+    subscribeSurfaceStrokes,
   } = useAnnotationActions();
   const {
     activeTool: activeAnnotationTool,
@@ -981,11 +991,41 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
   const bookmarks = useMushafBookmarks();
   const studentProfiles = useStudentProfiles();
   const activeTeachingStudent = useActiveTeachingStudent();
-  const { role: academyRole, identity, academyStudents, academyReports } = useFirebaseAuth();
-  const effectiveMushafStudentId =
-    academyRole === 'student'
-      ? identity?.studentProfile?.id || ''
-      : activeTeachingStudent?.id || '';
+  const { user, role: academyRole, identity, academyStudents, academyReports } = useFirebaseAuth();
+  const effectiveMushafStudentId = useMemo(() => {
+    if (academyRole === 'student') {
+      return identity?.studentProfile?.id || '';
+    }
+    if (studentIdOverride?.trim()) {
+      return studentIdOverride.trim();
+    }
+    if (activeTeachingStudent?.id) {
+      return activeTeachingStudent.id;
+    }
+    const activeStudents = academyStudents.filter((s) => s.status !== 'archived');
+    const actorEmail = normalizeEmail(user?.email || '');
+    if (actorEmail) {
+      const assigned = activeStudents.filter(
+        (s) => normalizeEmail(s.teacherEmail || '') === actorEmail
+      );
+      if (assigned.length === 1) return assigned[0].id;
+    }
+    if (activeStudents.length === 1) {
+      return activeStudents[0].id;
+    }
+    return '';
+  }, [
+    academyRole,
+    identity?.studentProfile?.id,
+    studentIdOverride,
+    activeTeachingStudent?.id,
+    academyStudents,
+    user?.email,
+  ]);
+  const getMushafPageSurfaceId = useCallback(
+    (pageNum: number) => buildMushafPageSurfaceId(pageNum, effectiveMushafStudentId),
+    [effectiveMushafStudentId]
+  );
   const allowReportSending = academyRole !== 'student' && (canSendToReport ?? true);
   const [isBookmarksOpen, setIsBookmarksOpen] = useState(false);
   const [bookmarkNoteInput, setBookmarkNoteInput] = useState('');
@@ -2029,6 +2069,7 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
       totalPages: TOTAL_MUSHAF_PAGES,
       surahsOnCurrentPage,
       allSurahs: allSurahExportOptions,
+      getPageSurfaceId: getMushafPageSurfaceId,
       navigateToPageForExport,
       restorePageAfterExport,
       transformStrokesForExport,
@@ -2039,6 +2080,7 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
     clampedMushafPage,
     surahsOnCurrentPage,
     allSurahExportOptions,
+    getMushafPageSurfaceId,
     navigateToPageForExport,
     restorePageAfterExport,
     transformStrokesForExport,
@@ -2049,6 +2091,136 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
       registerMushafExportProvider(null);
     };
   }, [registerMushafExportProvider]);
+
+  // Real-time Firestore cloud sync for per-student Mushaf pen & highlighter annotations
+  useEffect(() => {
+    if (!isActive || !effectiveMushafStudentId) return;
+
+    const pageNum = clampedMushafPage;
+    const studentId = effectiveMushafStudentId;
+    const surfaceId = buildMushafPageSurfaceId(pageNum, studentId);
+    const actorEmail = normalizeEmail(user?.email || '');
+    const canWriteCloud =
+      (academyRole === 'admin' || academyRole === 'teacher') &&
+      Boolean(actorEmail) &&
+      !studentIdOverride;
+
+    let isFirstSnapshot = true;
+    let cloudLoaded = false;
+    let lastCloudSig = '';
+    let pendingSaveTimer: number | null = null;
+    let dirtyToSave: AnnotationStroke[] | null = null;
+
+    const flushToCloud = (strokesToWrite: AnnotationStroke[]) => {
+      if (!canWriteCloud || !actorEmail) return;
+      const sig = computeStrokesSignature(strokesToWrite);
+      lastCloudSig = sig;
+      dirtyToSave = null;
+      void saveStudentMushafPageAnnotations({
+        studentId,
+        pageNum,
+        strokes: strokesToWrite,
+        actorEmail,
+      });
+    };
+
+    const scheduleCloudSave = (strokesToWrite: AnnotationStroke[]) => {
+      if (!canWriteCloud) return;
+      dirtyToSave = strokesToWrite;
+      if (pendingSaveTimer !== null) {
+        window.clearTimeout(pendingSaveTimer);
+      }
+      pendingSaveTimer = window.setTimeout(() => {
+        pendingSaveTimer = null;
+        if (dirtyToSave !== null) {
+          flushToCloud(dirtyToSave);
+        }
+      }, 550);
+    };
+
+    const unsubRemote = subscribeStudentMushafPageAnnotations(
+      studentId,
+      pageNum,
+      (remoteStrokes, exists) => {
+        const wasFirst = isFirstSnapshot;
+        isFirstSnapshot = false;
+        cloudLoaded = true;
+        const remoteSig = computeStrokesSignature(remoteStrokes);
+
+        if (dirtyToSave !== null) {
+          if (pendingSaveTimer === null) {
+            scheduleCloudSave(dirtyToSave);
+          }
+          return;
+        }
+
+        if (exists) {
+          lastCloudSig = remoteSig;
+          hydrateSurfaceFromCloud(surfaceId, remoteStrokes);
+          return;
+        }
+
+        // Document does not exist in Firestore
+        lastCloudSig = remoteSig;
+        if (!canWriteCloud) {
+          hydrateSurfaceFromCloud(surfaceId, []);
+          return;
+        }
+
+        if (wasFirst) {
+          const existingLocal = getSurfaceStrokes(surfaceId);
+          if (existingLocal.length > 0) {
+            scheduleCloudSave(existingLocal);
+          }
+        } else {
+          hydrateSurfaceFromCloud(surfaceId, []);
+        }
+      }
+    );
+
+    const unsubLocal = canWriteCloud
+      ? subscribeSurfaceStrokes(surfaceId, (nextStrokes) => {
+          const nextSig = computeStrokesSignature(nextStrokes);
+          if (!cloudLoaded) {
+            dirtyToSave = nextStrokes;
+            return;
+          }
+          if (nextSig === lastCloudSig) {
+            return;
+          }
+          scheduleCloudSave(nextStrokes);
+        })
+      : () => {};
+
+    return () => {
+      unsubLocal();
+      unsubRemote();
+      if (pendingSaveTimer !== null) {
+        window.clearTimeout(pendingSaveTimer);
+        pendingSaveTimer = null;
+      }
+      if (canWriteCloud && dirtyToSave !== null && actorEmail) {
+        const finalStrokes = dirtyToSave;
+        dirtyToSave = null;
+        void saveStudentMushafPageAnnotations({
+          studentId,
+          pageNum,
+          strokes: finalStrokes,
+          actorEmail,
+        });
+      }
+    };
+  }, [
+    isActive,
+    effectiveMushafStudentId,
+    clampedMushafPage,
+    academyRole,
+    user?.email,
+    studentIdOverride,
+    getSurfaceStrokes,
+    hydrateSurfaceFromCloud,
+    subscribeSurfaceStrokes,
+  ]);
 
   const quranIndex = useMemo(
     () => (mushafDataset ? getOrBuildQuranStructureIndex(mushafDataset) : null),
@@ -3387,7 +3559,7 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
         const offBorder = offscreenBorderInnerRef.current;
         const offBody = offscreenBodyRef.current;
         if (!offBorder || !offBody) return undefined;
-        const adjStrokes = getSurfaceStrokes(`mushaf:page:${adjPageNum}`);
+        const adjStrokes = getSurfaceStrokes(getMushafPageSurfaceId(adjPageNum));
         const res = await captureMushafContextAyahVisual({
           pageBorderInnerEl: offBorder,
           pageBodyEl: offBody,
@@ -3402,7 +3574,7 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
         setOffscreenCaptureTarget((cur) => (cur?.seq === seq ? null : cur));
       }
     },
-    [buildTokenizedPage, fontsReadyTick, getSurfaceStrokes]
+    [buildTokenizedPage, fontsReadyTick, getMushafPageSurfaceId, getSurfaceStrokes]
   );
 
   const handleCaptureAyahToReport = useCallback(
@@ -3423,7 +3595,7 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
 
         const effectiveContextMode = contextModeOverride ?? ayahContextMode;
         const pageNum = Math.max(1, Math.min(TOTAL_MUSHAF_PAGES, currentMushafPage));
-        const surfaceId = `mushaf:page:${pageNum}`;
+        const surfaceId = getMushafPageSurfaceId(pageNum);
         const strokes = getSurfaceStrokes(surfaceId);
         const bgHex = getReportPaperBgHex(mushafPaperTheme);
         const liveSheetEl =
@@ -3583,6 +3755,7 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
       ayahContextMode,
       captureAdjacentContextSlice,
       currentMushafPage,
+      getMushafPageSurfaceId,
       getSurfaceStrokes,
       isCapturingReportAyah,
       mushafDataset,
@@ -3668,7 +3841,7 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
         const offBorder = offscreenBorderInnerRef.current;
         const offBody = offscreenBodyRef.current;
         if (!offBorder || !offBody) return null;
-        const pageStrokes = getSurfaceStrokes(`mushaf:page:${targetPageNum}`);
+        const pageStrokes = getSurfaceStrokes(getMushafPageSurfaceId(targetPageNum));
         return await captureMushafAyahRangeVisual({
           pageBorderInnerEl: offBorder,
           pageBodyEl: offBody,
@@ -3685,7 +3858,7 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
         setOffscreenCaptureTarget((cur) => (cur?.seq === seq ? null : cur));
       }
     },
-    [buildTokenizedPage, fontsReadyTick, getSurfaceStrokes]
+    [buildTokenizedPage, fontsReadyTick, getMushafPageSurfaceId, getSurfaceStrokes]
   );
 
   const handleCaptureRangeToReport = useCallback(
@@ -3737,7 +3910,7 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
             let slice: { imageDataUrl: string; imageAspectRatio: number } | null = null;
             try {
               if (targetPage === livePageNum) {
-                const liveStrokes = getSurfaceStrokes(`mushaf:page:${livePageNum}`);
+                const liveStrokes = getSurfaceStrokes(getMushafPageSurfaceId(livePageNum));
                 slice = await captureMushafAyahRangeVisual({
                   pageBorderInnerEl: borderInnerEl,
                   pageBodyEl: bodyEl,
@@ -3856,6 +4029,7 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
       activeTeachingStudent,
       captureOffscreenRangeSlice,
       currentMushafPage,
+      getMushafPageSurfaceId,
       getSurfaceStrokes,
       isCapturingReportAyah,
       mushafDataset,
@@ -7650,7 +7824,7 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
                     </footer>
 
                     <AnnotationSurface
-                      surfaceId={`mushaf:page:${pageNum}`}
+                      surfaceId={getMushafPageSurfaceId(pageNum)}
                       isActive={isActive}
                       ariaLabel={`طبقة الرسم والتظليل على صفحة ${toArabicDigits(pageNum)}`}
                     />

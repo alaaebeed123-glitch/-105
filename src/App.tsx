@@ -1401,6 +1401,11 @@ function AppContent() {
                 onTogglePresentationMode={toggleMushafPresentation}
                 showReturnToReport={returnToReportFromMushaf && !isStudentExperience}
                 canSendToReport={!isStudentExperience}
+                studentIdOverride={
+                  isAdminRole && adminPreviewPortal === 'student'
+                    ? effectivePreviewStudent?.id
+                    : undefined
+                }
                 onGoHome={() => navigateView('home')}
                 onOpenReports={
                   isStudentExperience

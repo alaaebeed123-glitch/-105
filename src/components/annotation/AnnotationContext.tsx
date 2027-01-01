@@ -59,6 +59,10 @@ import {
 } from './annotationStorage';
 import { toArabicDigits } from '../../utils/mushafData';
 import { idbGet, idbSet } from '../../utils/safaraKvStore';
+import {
+  computeStrokesSignature,
+  parseMushafPageSurfaceId,
+} from '../../firebase/mushafAnnotationsStore';
 
 const STORAGE_SETTINGS_KEY = 'mushaf_ann_settings_v1';
 const STORAGE_SETTINGS_IDB_KEY = 'annotation_settings_v1';
@@ -101,6 +105,7 @@ export interface MushafExportProvider {
     strokes: ReadonlyArray<AnnotationStroke>,
     isolateSurahId?: number
   ) => ReadonlyArray<AnnotationStroke>;
+  getPageSurfaceId?: (pageNum: number) => string;
 }
 
 export interface WhiteboardExportPageMeta {
@@ -498,6 +503,11 @@ interface AnnotationContextValue {
   activeStrokeCount: number;
   shortcutFeedback: ShortcutFeedback | null;
   emitShortcutFeedback: (label: string, keycap: string) => void;
+  hydrateSurfaceFromCloud: (surfaceId: string, strokes: AnnotationStroke[]) => void;
+  subscribeSurfaceStrokes: (
+    surfaceId: string,
+    listener: (strokes: AnnotationStroke[]) => void
+  ) => () => void;
 }
 
 interface AnnotationActionsValue {
@@ -561,6 +571,11 @@ interface AnnotationActionsValue {
   redo: (surfaceId?: string) => void;
   clearSurface: (surfaceId?: string) => void;
   getSurfaceStrokes: (surfaceId: string) => AnnotationStroke[];
+  hydrateSurfaceFromCloud: (surfaceId: string, strokes: AnnotationStroke[]) => void;
+  subscribeSurfaceStrokes: (
+    surfaceId: string,
+    listener: (strokes: AnnotationStroke[]) => void
+  ) => () => void;
   emitShortcutFeedback: (label: string, keycap: string) => void;
 }
 
@@ -1178,6 +1193,65 @@ export const AnnotationProvider: React.FC<AnnotationProviderProps> = ({
     return surfacesRef.current[surfaceId]?.strokes ?? EMPTY_STROKES;
   }, []);
 
+  const surfaceListenersRef = useRef<Map<string, Set<(strokes: AnnotationStroke[]) => void>>>(
+    new Map()
+  );
+  const lastNotifiedStrokesRef = useRef<Map<string, AnnotationStroke[]>>(new Map());
+
+  const subscribeSurfaceStrokes = useCallback(
+    (surfaceId: string, listener: (strokes: AnnotationStroke[]) => void): (() => void) => {
+      let set = surfaceListenersRef.current.get(surfaceId);
+      if (!set) {
+        set = new Set();
+        surfaceListenersRef.current.set(surfaceId, set);
+      }
+      set.add(listener);
+      return () => {
+        const curSet = surfaceListenersRef.current.get(surfaceId);
+        if (!curSet) return;
+        curSet.delete(listener);
+        if (curSet.size === 0) {
+          surfaceListenersRef.current.delete(surfaceId);
+          lastNotifiedStrokesRef.current.delete(surfaceId);
+        }
+      };
+    },
+    []
+  );
+
+  useEffect(() => {
+    if (surfaceListenersRef.current.size === 0) return;
+    for (const [surfaceId, listeners] of surfaceListenersRef.current.entries()) {
+      const nextStrokes = surfaces[surfaceId]?.strokes ?? EMPTY_STROKES;
+      const prevStrokes = lastNotifiedStrokesRef.current.get(surfaceId);
+      if (prevStrokes === nextStrokes) continue;
+      lastNotifiedStrokesRef.current.set(surfaceId, nextStrokes);
+      listeners.forEach((fn) => fn(nextStrokes));
+    }
+  }, [surfaces]);
+
+  const hydrateSurfaceFromCloud = useCallback(
+    (surfaceId: string, cloudStrokes: AnnotationStroke[]) => {
+      const incomingSig = computeStrokesSignature(cloudStrokes);
+      setSurfaces((prev) => {
+        const cur = prev[surfaceId];
+        const currentSig = computeStrokesSignature(cur?.strokes ?? EMPTY_STROKES);
+        if (currentSig === incomingSig) {
+          return prev;
+        }
+        return {
+          ...prev,
+          [surfaceId]: {
+            strokes: cloudStrokes.slice(),
+            past: [],
+            future: [],
+          },
+        };
+      });
+    },
+    []
+  );
+
   const addStroke = useCallback(
     (surfaceId: string, stroke: AnnotationStroke, replaceIds?: string[]) => {
       setLastTouchedSurfaceId(surfaceId);
@@ -1739,6 +1813,9 @@ export const AnnotationProvider: React.FC<AnnotationProviderProps> = ({
 
       const isolateSurahId = options.isolateSurahId;
 
+      const resolveMushafSurfaceId = (pageNum: number) =>
+        provider?.getPageSurfaceId ? provider.getPageSurfaceId(pageNum) : `mushaf:page:${pageNum}`;
+
       if (
         !provider ||
         (uniquePages.length === 1 &&
@@ -1746,7 +1823,7 @@ export const AnnotationProvider: React.FC<AnnotationProviderProps> = ({
           isolateSurahId === undefined)
       ) {
         await exportCurrentSurface({
-          surfaceId: `mushaf:page:${uniquePages[0]}`,
+          surfaceId: resolveMushafSurfaceId(uniquePages[0]),
           format,
           includeAnnotations,
           filename: options.filename,
@@ -1769,7 +1846,7 @@ export const AnnotationProvider: React.FC<AnnotationProviderProps> = ({
         if (uniquePages.length === 1) {
           const targetPage = uniquePages[0];
           await provider.navigateToPageForExport(targetPage, { isolateSurahId });
-          const surfaceId = `mushaf:page:${targetPage}`;
+          const surfaceId = resolveMushafSurfaceId(targetPage);
           const snap = await waitForSurfaceSnapshot(surfaceId);
           if (!snap) {
             throw new Error(`Missing Mushaf surface for page ${targetPage}`);
@@ -1816,7 +1893,7 @@ export const AnnotationProvider: React.FC<AnnotationProviderProps> = ({
             renderPage: async (index) => {
               const targetPage = uniquePages[index];
               await provider.navigateToPageForExport(targetPage, { isolateSurahId });
-              const surfaceId = `mushaf:page:${targetPage}`;
+              const surfaceId = resolveMushafSurfaceId(targetPage);
               const snap = await waitForSurfaceSnapshot(surfaceId);
               if (!snap) return null;
               const rawStrokes = surfacesRef.current[surfaceId]?.strokes ?? EMPTY_STROKES;
@@ -2064,19 +2141,20 @@ export const AnnotationProvider: React.FC<AnnotationProviderProps> = ({
   surfacesRef.current = surfaces;
 
   const annotatedMushafPages = useMemo(() => {
-    const pages: number[] = [];
+    const activePrefix = mushafExportProvider?.getPageSurfaceId
+      ? mushafExportProvider.getPageSurfaceId(1).replace(/1$/, '')
+      : 'mushaf:page:';
+    const pages = new Set<number>();
     for (const [id, entry] of Object.entries(surfaces)) {
       if (!entry || entry.strokes.length === 0) continue;
-      const match = id.match(/^mushaf:page:(\d+)$/);
-      if (match) {
-        const num = Number(match[1]);
-        if (Number.isFinite(num) && num >= 1 && num <= 604) {
-          pages.push(num);
-        }
+      if (!id.startsWith(activePrefix)) continue;
+      const parsed = parseMushafPageSurfaceId(id);
+      if (parsed) {
+        pages.add(parsed.pageNum);
       }
     }
-    return pages.sort((a, b) => a - b);
-  }, [surfaces]);
+    return Array.from(pages).sort((a, b) => a - b);
+  }, [surfaces, mushafExportProvider]);
 
   const visibleSurfaceIds = boundedSurfaces.length > 0 ? boundedSurfaces : [activeSurfaceId];
   const canUndo = visibleSurfaceIds.some((id) => (surfaces[id]?.past.length ?? 0) > 0);
@@ -2791,6 +2869,8 @@ export const AnnotationProvider: React.FC<AnnotationProviderProps> = ({
       activeStrokeCount,
       shortcutFeedback,
       emitShortcutFeedback,
+      hydrateSurfaceFromCloud,
+      subscribeSurfaceStrokes,
     }),
     [
       activeTool,
@@ -2860,6 +2940,8 @@ export const AnnotationProvider: React.FC<AnnotationProviderProps> = ({
       activeStrokeCount,
       shortcutFeedback,
       emitShortcutFeedback,
+      hydrateSurfaceFromCloud,
+      subscribeSurfaceStrokes,
     ]
   );
 
@@ -2906,6 +2988,8 @@ export const AnnotationProvider: React.FC<AnnotationProviderProps> = ({
       redo,
       clearSurface,
       getSurfaceStrokes,
+      hydrateSurfaceFromCloud,
+      subscribeSurfaceStrokes,
       emitShortcutFeedback,
     }),
     [
@@ -2948,6 +3032,8 @@ export const AnnotationProvider: React.FC<AnnotationProviderProps> = ({
       redo,
       clearSurface,
       getSurfaceStrokes,
+      hydrateSurfaceFromCloud,
+      subscribeSurfaceStrokes,
       emitShortcutFeedback,
     ]
   );

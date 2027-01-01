@@ -12,6 +12,7 @@ interface MushafViewProps {
   onTogglePresentationMode: () => void;
   showReturnToReport?: boolean;
   canSendToReport?: boolean;
+  studentIdOverride?: string;
   onGoHome?: () => void;
   onOpenReports?: () => void;
 }
@@ -22,6 +23,7 @@ export const MushafView: React.FC<MushafViewProps> = ({
   onTogglePresentationMode,
   showReturnToReport = false,
   canSendToReport = true,
+  studentIdOverride,
   onGoHome,
   onOpenReports,
 }) => {
@@ -46,6 +48,7 @@ export const MushafView: React.FC<MushafViewProps> = ({
         onPlayChime={playChime}
         onTriggerConfetti={triggerConfetti}
         canSendToReport={canSendToReport}
+        studentIdOverride={studentIdOverride}
         onGoHome={onGoHome}
         onOpenReports={onOpenReports}
       />

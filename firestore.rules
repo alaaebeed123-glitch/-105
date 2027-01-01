@@ -213,6 +213,23 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidMushafAnnotationPage(data, studentId, pageId) {
+      return data.keys().hasAll([
+          'id', 'studentId', 'pageNum', 'strokes', 'updatedByEmail', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'studentId', 'pageNum', 'strokes', 'updatedByEmail', 'createdAt', 'updatedAt'
+        ])
+        && data.id == pageId && isValidId(data.id)
+        && data.studentId == studentId && isValidId(data.studentId)
+        && data.pageNum is number && data.pageNum >= 1 && data.pageNum <= 604
+        && data.strokes is list && data.strokes.size() <= 300
+        && (data.strokes.size() == 0 || data.strokes[0] is map)
+        && isValidEmail(data.updatedByEmail)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     function isValidReportMistakeList(items) {
       return items is list
         && items.size() <= 30
@@ -800,6 +817,89 @@ service cloud.firestore {
           )
         );
       allow delete: if isValidId(studentId) && isAdmin();
+
+      match /mushafAnnotations/{pageId} {
+        allow get: if isValidId(studentId) && isValidId(pageId) && (
+          isAdmin()
+          || (
+            isActiveTeacher()
+            && exists(/databases/$(database)/documents/academyStudents/$(studentId))
+            && get(/databases/$(database)/documents/academyStudents/$(studentId)).data.teacherEmail == authEmail()
+          )
+          || (
+            isVerifiedUser()
+            && exists(/databases/$(database)/documents/academyStudents/$(studentId))
+            && (
+              ('studentUid' in get(/databases/$(database)/documents/academyStudents/$(studentId)).data
+                && get(/databases/$(database)/documents/academyStudents/$(studentId)).data.studentUid != ''
+                && get(/databases/$(database)/documents/academyStudents/$(studentId)).data.studentUid == request.auth.uid)
+              || (get(/databases/$(database)/documents/academyStudents/$(studentId)).data.studentEmail != ''
+                && get(/databases/$(database)/documents/academyStudents/$(studentId)).data.studentEmail == authEmail())
+            )
+          )
+        );
+        allow list: if isValidId(studentId) && resource.data.studentId == studentId && (
+          isAdmin()
+          || (
+            isActiveTeacher()
+            && exists(/databases/$(database)/documents/academyStudents/$(studentId))
+            && get(/databases/$(database)/documents/academyStudents/$(studentId)).data.teacherEmail == authEmail()
+          )
+          || (
+            isVerifiedUser()
+            && exists(/databases/$(database)/documents/academyStudents/$(studentId))
+            && (
+              ('studentUid' in get(/databases/$(database)/documents/academyStudents/$(studentId)).data
+                && get(/databases/$(database)/documents/academyStudents/$(studentId)).data.studentUid != ''
+                && get(/databases/$(database)/documents/academyStudents/$(studentId)).data.studentUid == request.auth.uid)
+              || (get(/databases/$(database)/documents/academyStudents/$(studentId)).data.studentEmail != ''
+                && get(/databases/$(database)/documents/academyStudents/$(studentId)).data.studentEmail == authEmail())
+            )
+          )
+        );
+        allow create: if isValidId(studentId)
+          && isValidId(pageId)
+          && isValidMushafAnnotationPage(incoming(), studentId, pageId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && incoming().updatedByEmail == authEmail()
+          && exists(/databases/$(database)/documents/academyStudents/$(studentId))
+          && (
+            isAdmin()
+            || (
+              isActiveTeacher()
+              && get(/databases/$(database)/documents/academyStudents/$(studentId)).data.teacherEmail == authEmail()
+            )
+          );
+        allow update: if isValidId(studentId)
+          && isValidId(pageId)
+          && isValidMushafAnnotationPage(incoming(), studentId, pageId)
+          && incoming().id == existing().id
+          && incoming().studentId == existing().studentId
+          && incoming().pageNum == existing().pageNum
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().updatedByEmail == authEmail()
+          && incoming().diff(existing()).affectedKeys().hasOnly(['strokes', 'updatedByEmail', 'updatedAt'])
+          && exists(/databases/$(database)/documents/academyStudents/$(studentId))
+          && (
+            isAdmin()
+            || (
+              isActiveTeacher()
+              && get(/databases/$(database)/documents/academyStudents/$(studentId)).data.teacherEmail == authEmail()
+            )
+          );
+        allow delete: if isValidId(studentId)
+          && isValidId(pageId)
+          && exists(/databases/$(database)/documents/academyStudents/$(studentId))
+          && (
+            isAdmin()
+            || (
+              isActiveTeacher()
+              && get(/databases/$(database)/documents/academyStudents/$(studentId)).data.teacherEmail == authEmail()
+            )
+          );
+      }
     }
 
     match /academyReports/{reportId} {
