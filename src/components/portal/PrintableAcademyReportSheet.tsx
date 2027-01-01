@@ -320,6 +320,7 @@ export const PrintableAcademyReportSheet = React.forwardRef<
             <SafaraTypographyLogo
               size="lg"
               diacriticsFill="gradient"
+              showEmblem
               showTagline={false}
               interactive={false}
               className="report-masthead-brand-logo"

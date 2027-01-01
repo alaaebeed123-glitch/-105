@@ -47,12 +47,52 @@ export const HaqqMushafIcon: React.FC<{
   </svg>
 );
 
+/**
+ * شعار الشَّدَّة والفتحة الذهبية المطوّر المعتمد لمنصة «حَقَّ تِلَاوَتِهِ»
+ * - شدة متطورة متناسقة ومتوازنة بكفتين عميقتين واضحتين، مع فتحة كاليغرافية مائلة متناغمة مع روح الشعار
+ * - مصممة لتبقى واضحة ومقروءة من مقاس ١٦ بكسل وحتى ٥١٢ بكسل بدون أي توهج أو ظلّ خارجي
+ */
+export const HAQQ_EMBLEM_FATHA_PATH =
+  'M 80.00 8.62 C 84.70 7.62, 88.49 10.09, 89.33 14.00 C 90.16 17.91, 87.41 21.36, 82.72 22.36 C 61.59 26.85, 39.56 30.92, 17.99 35.29 C 13.50 36.25, 9.82 34.37, 9.08 30.85 C 8.33 27.33, 11.11 24.08, 15.81 23.08 C 37.05 18.16, 58.48 13.19, 80.00 8.62 Z';
+
+export const HAQQ_EMBLEM_SHADDAH_PATH =
+  'M 19.51 55.77 C 18.50 50.06, 21.10 46.35, 25.03 45.66 C 28.97 44.96, 32.65 47.36, 33.58 52.68 C 34.82 59.67, 38.45 66.44, 43.57 65.54 C 48.69 64.64, 49.76 58.05, 48.63 51.65 C 47.80 46.92, 50.14 44.07, 53.88 43.41 C 57.63 42.75, 60.80 44.63, 61.63 49.36 C 62.76 55.76, 66.02 61.58, 71.14 60.68 C 76.26 59.78, 77.36 52.17, 76.13 45.18 C 75.19 39.86, 77.82 36.35, 81.76 35.66 C 85.70 34.96, 89.41 37.56, 90.41 43.27 C 92.93 57.55, 88.10 73.94, 73.92 76.44 C 67.23 77.62, 61.87 74.91, 58.54 69.81 C 57.15 75.74, 53.04 80.12, 46.35 81.30 C 32.17 83.80, 22.02 70.05, 19.51 55.77 Z';
+
+export const HaqqShaddahEmblem: React.FC<{
+  isLight?: boolean;
+  className?: string;
+  style?: React.CSSProperties;
+}> = ({ isLight = false, className = 'haqq-shaddah-emblem', style }) => {
+  const gradId = `haqq-shaddah-emblem-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
+  return (
+    <svg
+      className={className}
+      style={style}
+      viewBox="0 0 100 90"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-hidden="true"
+    >
+      <defs>
+        <linearGradient id={gradId} x1="85%" y1="0%" x2="15%" y2="100%">
+          <stop offset="0%" stopColor={isLight ? '#F59E0B' : '#FBBF24'} />
+          <stop offset="50%" stopColor={isLight ? '#E58E08' : '#F59E0B'} />
+          <stop offset="100%" stopColor={isLight ? '#D97706' : '#E5920A'} />
+        </linearGradient>
+      </defs>
+      <path fill={`url(#${gradId})`} d={HAQQ_EMBLEM_FATHA_PATH} />
+      <path fill={`url(#${gradId})`} d={HAQQ_EMBLEM_SHADDAH_PATH} />
+    </svg>
+  );
+};
+
 interface SafaraLogoProps {
   className?: string;
   size?: 'sm' | 'portal' | 'md' | 'lg';
   variant?: SafaraLogoVariant;
   diacriticsStyle?: 'original' | 'calligraphic';
   diacriticsFill?: 'auto' | 'gradient' | 'solid';
+  showEmblem?: boolean;
   showTagline?: boolean;
   taglineText?: string;
   showBadge?: boolean;
@@ -204,6 +244,7 @@ export const SafaraLogo: React.FC<SafaraLogoProps> = ({
   variant = ACTIVE_LOGO_VARIANT,
   diacriticsStyle = 'calligraphic',
   diacriticsFill = 'auto',
+  showEmblem = false,
   showTagline = false,
   taglineText = 'الَّذِينَ آتَيْنَاهُمُ الْكِتَابَ يَتْلُونَهُ حَقَّ تِلَاوَتِهِ',
   showBadge = false,
@@ -223,13 +264,27 @@ export const SafaraLogo: React.FC<SafaraLogoProps> = ({
 
   return (
     <div
-      className={`safara-brand-container haqq-brand-container size-${size} is-original-preset is-wordmark-only ${isLight ? 'is-on-light' : ''} ${isCalligraphic ? 'is-calligraphic-diacritics' : ''} ${interactive ? 'is-interactive' : ''} ${className}`.trim()}
+      className={`safara-brand-container haqq-brand-container size-${size} is-original-preset ${showEmblem ? 'has-shaddah-emblem' : 'is-wordmark-only'} ${isLight ? 'is-on-light' : ''} ${isCalligraphic ? 'is-calligraphic-diacritics' : ''} ${interactive ? 'is-interactive' : ''} ${className}`.trim()}
       id={instanceId}
       title="أكاديمية حَقَّ تِلَاوَتِهِ"
       dir="rtl"
     >
       <div className="safara-brand-column">
         <div className="safara-brand-inner haqq-tilawat-lockup" style={{ filter: 'none', gap: 0 }}>
+          {showEmblem && (
+            <HaqqShaddahEmblem
+              isLight={isLight}
+              style={{
+                width: '1.02em',
+                height: '0.92em',
+                marginInlineEnd: '0.16em',
+                flexShrink: 0,
+                display: 'block',
+                alignSelf: 'center',
+                transform: 'translateY(-0.03em)',
+              }}
+            />
+          )}
           <span style={{ display: 'inline-flex' }}>
             <span
               className="haqq-tilawat-words"

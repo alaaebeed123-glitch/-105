@@ -11,19 +11,13 @@ import {
 } from 'lucide-react';
 import { domToCanvas } from 'modern-screenshot';
 import { jsPDF } from 'jspdf';
-import {
-  FathaMark,
-  HaqqMushafIcon,
-  SafaraTypographyLogo,
-  ShaddaFathaMark,
-} from '../SafaraTypographyLogo';
+import { HaqqShaddahEmblem, SafaraTypographyLogo } from '../SafaraTypographyLogo';
 import { SilkWaveBackground } from '../SilkWaveBackground';
 import { DEFAULT_ACADEMY_WHATSAPP_DISPLAY } from '../../config/academyContact';
 import { playTabSwitch } from '../../utils/feedbackEffects';
 
 type BrandTab = 'avatar' | 'certificate' | 'social' | 'guidelines';
 type AvatarPreset = 'silk' | 'navy' | 'light';
-type AvatarMarkMode = 'mushaf' | 'haqq-crop' | 'haqq-full' | 'qaf-solo' | 'stacked';
 type CertPresetId = 'quran' | 'competition' | 'habits' | 'tajweed';
 type SocialTemplate = 'verse' | 'feature' | 'congrats';
 type SocialFormat = 'square' | 'story';
@@ -160,7 +154,6 @@ export const BrandKitStudio: React.FC = () => {
 
   // Avatar state
   const [avatarPreset, setAvatarPreset] = useState<AvatarPreset>('silk');
-  const [avatarMark, setAvatarMark] = useState<AvatarMarkMode>('haqq-crop');
   const [avatarShowWordmark, setAvatarShowWordmark] = useState(false);
   const [avatarRounded, setAvatarRounded] = useState(true);
   const avatarRef = useRef<HTMLDivElement>(null);
@@ -274,252 +267,32 @@ export const BrandKitStudio: React.FC = () => {
 
   const renderAvatarContent = (boxPx: number, showSubWordmark: boolean) => {
     const scale = boxPx / 280;
-
-    if (avatarMark === 'haqq-crop') {
-      return (
-        <div
-          className="relative flex h-full w-full items-center justify-center overflow-hidden"
-          dir="rtl"
-          aria-label="أيقونة حَقَّ مع قص بطن القاف"
-        >
-          <span
-            className="haqq-tilawat-word is-haqq relative z-10 inline-block select-none font-extrabold leading-none"
-            style={{
-              fontFamily: "'Zain', 'Almarai', 'Cairo', sans-serif",
-              fontWeight: 800,
-              fontSize: `${164 * scale}px`,
-              color: avatarInk,
-              transform: `translate(${4 * scale}px, ${54 * scale}px)`,
-            }}
-          >
-            حق
-            <FathaMark
-              className="is-haqq-ha"
-              color={avatarRibbon}
-              calligraphic
-              useGradient
-              opticalLarge
-              isLight={isLightAvatar}
-              style={{
-                width: '0.305em',
-                height: '0.128em',
-                top: '0.06em',
-                right: '0.25em',
-              }}
-            />
-            <ShaddaFathaMark
-              className="is-haqq-qaf"
-              color={avatarRibbon}
-              calligraphic
-              useGradient
-              opticalLarge
-              isLight={isLightAvatar}
-              style={{
-                width: '0.415em',
-                height: '0.335em',
-                top: '-0.31em',
-                left: '0.36em',
-              }}
-            />
-          </span>
-        </div>
-      );
-    }
-
-    if (avatarMark === 'qaf-solo') {
-      return (
-        <div
-          className="relative flex h-full w-full items-center justify-center"
-          dir="rtl"
-          aria-label="أيقونة حرف القاف بشَدّته الذهبية"
-        >
-          <span
-            className="haqq-tilawat-word relative z-10 inline-block select-none font-extrabold leading-none"
-            style={{
-              fontFamily: "'Zain', 'Almarai', 'Cairo', sans-serif",
-              fontWeight: 800,
-              fontSize: `${166 * scale}px`,
-              color: avatarInk,
-              transform: `translateY(${12 * scale}px)`,
-            }}
-          >
-            ق
-            <ShaddaFathaMark
-              color={avatarRibbon}
-              calligraphic
-              useGradient
-              opticalLarge
-              isLight={isLightAvatar}
-              style={{
-                width: '0.415em',
-                height: '0.335em',
-                top: '-0.24em',
-                left: '50%',
-                transform: 'translateX(-50%)',
-              }}
-            />
-          </span>
-        </div>
-      );
-    }
-
-    if (avatarMark === 'haqq-full') {
-      return (
-        <div
-          className="relative flex h-full w-full items-center justify-center"
-          dir="rtl"
-          aria-label="أيقونة حَقَّ كاملة"
-        >
-          <span
-            className="haqq-tilawat-word is-haqq relative z-10 inline-block select-none font-extrabold leading-none"
-            style={{
-              fontFamily: "'Zain', 'Almarai', 'Cairo', sans-serif",
-              fontWeight: 800,
-              fontSize: `${134 * scale}px`,
-              color: avatarInk,
-              transform: `translateY(${-4 * scale}px)`,
-            }}
-          >
-            حق
-            <FathaMark
-              className="is-haqq-ha"
-              color={avatarRibbon}
-              calligraphic
-              useGradient
-              opticalLarge
-              isLight={isLightAvatar}
-              style={{
-                width: '0.305em',
-                height: '0.128em',
-                top: '0.06em',
-                right: '0.25em',
-              }}
-            />
-            <ShaddaFathaMark
-              className="is-haqq-qaf"
-              color={avatarRibbon}
-              calligraphic
-              useGradient
-              opticalLarge
-              isLight={isLightAvatar}
-              style={{
-                width: '0.415em',
-                height: '0.335em',
-                top: '-0.31em',
-                left: '0.36em',
-              }}
-            />
-          </span>
-        </div>
-      );
-    }
-
-    if (avatarMark === 'stacked') {
-      return (
-        <div
-          className="haqq-brand-container is-original-preset is-calligraphic-diacritics relative z-10 flex flex-col items-center justify-center select-none"
-          dir="rtl"
-          aria-label="شعار حَقَّ تِلَاوَتِهِ متراكم"
-          style={{
-            gap: `${10 * scale}px`,
-            transform: `translateY(${8 * scale}px)`,
-          }}
-        >
-          <span
-            className="haqq-tilawat-word is-haqq inline-block leading-none"
-            style={{
-              fontFamily: "'Zain', 'Almarai', 'Cairo', sans-serif",
-              fontWeight: 800,
-              fontSize: `${72 * scale}px`,
-              color: avatarInk,
-            }}
-          >
-            حق
-            <FathaMark
-              className="is-haqq-ha"
-              color={avatarRibbon}
-              calligraphic
-              isLight={isLightAvatar}
-            />
-            <ShaddaFathaMark
-              className="is-haqq-qaf"
-              color={avatarRibbon}
-              calligraphic
-              isLight={isLightAvatar}
-            />
-          </span>
-          <span
-            className="haqq-tilawat-word is-tilawat inline-block leading-none"
-            style={{
-              fontFamily: "'Zain', 'Almarai', 'Cairo', sans-serif",
-              fontWeight: 800,
-              fontSize: `${56 * scale}px`,
-              color: avatarInk,
-            }}
-          >
-            تلاوته
-            <FathaMark
-              className="is-tilawat-ta1"
-              color={avatarRibbon}
-              calligraphic
-              isLight={isLightAvatar}
-            />
-            <FathaMark
-              className="is-tilawat-lam"
-              color={avatarRibbon}
-              calligraphic
-              isLight={isLightAvatar}
-            />
-            <FathaMark
-              className="is-tilawat-waw"
-              color={avatarRibbon}
-              calligraphic
-              isLight={isLightAvatar}
-            />
-            <FathaMark
-              className="is-tilawat-ta2"
-              color={avatarRibbon}
-              calligraphic
-              isLight={isLightAvatar}
-            />
-            <FathaMark
-              className="is-tilawat-ha"
-              color={avatarRibbon}
-              calligraphic
-              isLight={isLightAvatar}
-            />
-          </span>
-        </div>
-      );
-    }
-
+    const withWordmark = showSubWordmark && boxPx >= 200;
+    const iconW = (withWordmark ? 156 : 196) * scale;
+    const iconH = iconW * (90 / 100);
     return (
-      <div className="relative z-10 flex flex-col items-center justify-center gap-3">
-        <div
-          className="haqq-brand-container is-original-preset"
+      <div
+        className="relative z-10 flex h-full w-full flex-col items-center justify-center select-none"
+        dir="rtl"
+        aria-label="أيقونة الشَّدَّة والفتحة الذهبية"
+        style={{ gap: withWordmark ? `${14 * scale}px` : 0 }}
+      >
+        <HaqqShaddahEmblem
+          isLight={isLightAvatar}
           style={{
-            fontSize: `${(showSubWordmark ? 88 : 116) * scale}px`,
+            width: `${iconW}px`,
+            height: `${iconH}px`,
+            display: 'block',
           }}
-          aria-label="أيقونة حَقَّ تِلَاوَتِهِ"
-        >
-          <HaqqMushafIcon
-            inkColor={avatarInk}
-            ribbonColor={avatarRibbon}
-            style={{ width: '1.25em', height: '0.869em', top: 0 }}
+        />
+        {withWordmark && (
+          <SafaraTypographyLogo
+            size="sm"
+            variant={isLightAvatar ? 'onLight' : 'original'}
+            showTagline={false}
+            interactive={false}
+            instanceId={`brand-shaddah-wordmark-${boxPx}`}
           />
-        </div>
-
-        {showSubWordmark && (
-          <div className="mt-1">
-            <SafaraTypographyLogo
-              size="sm"
-              variant={isLightAvatar ? 'onLight' : 'original'}
-              showTagline={false}
-              interactive={false}
-              className="[&_.haqq-tilawat-book]:!hidden [&_.haqq-tilawat-lockup]:!text-[30px]"
-              instanceId="brand-kit-avatar-wordmark"
-            />
-          </div>
         )}
       </div>
     );
@@ -601,11 +374,7 @@ export const BrandKitStudio: React.FC = () => {
                       id="brand-kit-avatar-root"
                       ref={avatarRef}
                       className={`relative flex h-[280px] w-[280px] shrink-0 flex-col items-center justify-center overflow-hidden shadow-[0_24px_54px_-16px_rgba(2,14,72,0.5)] ${
-                        avatarMark === 'haqq-crop'
-                          ? 'rounded-full'
-                          : avatarRounded
-                          ? 'rounded-[56px]'
-                          : 'rounded-none'
+                        avatarRounded ? 'rounded-[56px]' : 'rounded-none'
                       }`}
                       style={{
                         background:
@@ -624,21 +393,19 @@ export const BrandKitStudio: React.FC = () => {
                         </div>
                       )}
 
-                      {/* Subtle prestige inner frame (skip on haqq-crop so the clean edge crop shines) */}
-                      {avatarMark !== 'haqq-crop' && (
-                        <div
-                          className={`pointer-events-none absolute inset-4 border ${
-                            avatarRounded ? 'rounded-[42px]' : 'rounded-[18px]'
-                          }`}
-                          style={{
-                            borderColor:
-                              avatarPreset === 'light'
-                                ? 'rgba(0, 59, 224, 0.14)'
-                                : 'rgba(255, 255, 255, 0.22)',
-                          }}
-                          aria-hidden="true"
-                        />
-                      )}
+                      {/* Subtle prestige inner frame */}
+                      <div
+                        className={`pointer-events-none absolute inset-4 border ${
+                          avatarRounded ? 'rounded-[42px]' : 'rounded-[18px]'
+                        }`}
+                        style={{
+                          borderColor:
+                            avatarPreset === 'light'
+                              ? 'rgba(0, 59, 224, 0.14)'
+                              : 'rgba(255, 255, 255, 0.22)',
+                        }}
+                        aria-hidden="true"
+                      />
 
                       {renderAvatarContent(280, avatarShowWordmark)}
                     </div>
@@ -703,47 +470,47 @@ export const BrandKitStudio: React.FC = () => {
                     </p>
                   </div>
                 </div>
+
+                {/* Live Horizontal Lockup right BEFORE the wordmark logo */}
+                <div className="w-full space-y-2.5 border-t border-[#DCE7FA] pt-5">
+                  <div className="text-center text-[12.5px] font-extrabold text-[#00238F]">
+                    معاينة الشَّدَّة والفتحة الذهبية قبل اللوجو («حَقَّ تِلَاوَتِهِ»)
+                  </div>
+                  <div
+                    className="flex h-[88px] w-full items-center justify-center gap-3 rounded-2xl px-4 shadow-sm"
+                    dir="rtl"
+                    style={{
+                      background:
+                        avatarPreset === 'silk'
+                          ? 'linear-gradient(135deg, #0035C8 0%, #00238F 100%)'
+                          : avatarPreset === 'navy'
+                          ? 'linear-gradient(145deg, #04134A 0%, #00238F 65%, #0038CC 100%)'
+                          : '#FFFFFF',
+                      border:
+                        avatarPreset === 'light' ? '1px solid #DCE7FA' : 'none',
+                    }}
+                  >
+                    <SafaraTypographyLogo
+                      size="md"
+                      variant={isLightAvatar ? 'onLight' : 'original'}
+                      showEmblem
+                      showTagline={false}
+                      interactive={false}
+                      instanceId="brand-lockup-shaddah-approved"
+                    />
+                  </div>
+                </div>
               </div>
 
               {/* Controls Column */}
               <div className="space-y-5 lg:col-span-5">
                 <div>
                   <h3 className="text-[19px] font-extrabold" style={{ color: BRAND_NAVY }}>
-                    صورة بروفايل موحّدة لكل الحسابات
+                    صورة بروفايل الشَّدَّة والفتحة الذهبية
                   </h3>
                   <p className="mt-1.5 text-[14px] leading-[1.75] text-slate-600">
-                    نفس أيقونة المصحف والشريط الذهبي المعتمدَين في المنصة، جاهزة للرفع مباشرةً على واتساب الأعمال وفيسبوك وإنستغرام ويوتيوب.
+                    الشَّدَّة والفتحة الذهبية المعتمدة للأكاديمية بتوسيط هندسي وتوازن دقيق، جاهزة للرفع مباشرةً على واتساب الأعمال وفيسبوك وإنستغرام ويوتيوب.
                   </p>
-                </div>
-
-                <div>
-                  <span className="mb-2 block text-[13px] font-extrabold text-slate-700">
-                    اختر تصميم الأيقونة للمقارنة
-                  </span>
-                  <div className="grid grid-cols-2 gap-2">
-                    {[
-                      { id: 'haqq-crop' as const, label: '«حَقَّ» (قصّ القاف فقط)' },
-                      { id: 'haqq-full' as const, label: '«حَقَّ» كاملة ومتوازنة' },
-                      { id: 'qaf-solo' as const, label: 'حرف «قَّ» منفرد' },
-                      { id: 'stacked' as const, label: '«حَقَّ» فوق «تِلَاوَتِهِ»' },
-                      { id: 'mushaf' as const, label: 'أيقونة المصحف' },
-                    ].map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => setAvatarMark(opt.id)}
-                        className={`cursor-pointer rounded-xl border px-3 py-2.5 text-[12.5px] font-extrabold transition ${
-                          opt.id === 'mushaf' ? 'col-span-2' : ''
-                        } ${
-                          avatarMark === opt.id
-                            ? 'border-[#003BE0] bg-[#EFF4FF] text-[#00238F]'
-                            : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
                 </div>
 
                 <div>
@@ -772,38 +539,22 @@ export const BrandKitStudio: React.FC = () => {
                   </div>
                 </div>
 
-                {avatarMark === 'mushaf' && (
-                  <div className="grid grid-cols-2 gap-2.5">
-                    <button
-                      type="button"
-                      onClick={() => setAvatarShowWordmark((v) => !v)}
-                      className={`cursor-pointer rounded-xl border px-3 py-2.5 text-[12.5px] font-extrabold transition ${
-                        avatarShowWordmark
-                          ? 'border-[#003BE0] bg-[#EFF4FF] text-[#00238F]'
-                          : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-                      }`}
-                    >
-                      {avatarShowWordmark ? 'مع اسم الأكاديمية ✓' : 'الأيقونة فقط (موصى به)'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setAvatarRounded((v) => !v)}
-                      className={`cursor-pointer rounded-xl border px-3 py-2.5 text-[12.5px] font-extrabold transition ${
-                        avatarRounded
-                          ? 'border-[#003BE0] bg-[#EFF4FF] text-[#00238F]'
-                          : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-                      }`}
-                    >
-                      {avatarRounded ? 'زوايا دائرية ✓' : 'مربع كامل للرفع'}
-                    </button>
-                  </div>
-                )}
-
-                {avatarMark !== 'mushaf' && avatarMark !== 'haqq-crop' && (
+                <div className="grid grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setAvatarShowWordmark((v) => !v)}
+                    className={`cursor-pointer rounded-xl border px-3 py-2.5 text-[12.5px] font-extrabold transition ${
+                      avatarShowWordmark
+                        ? 'border-[#003BE0] bg-[#EFF4FF] text-[#00238F]'
+                        : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                    }`}
+                  >
+                    {avatarShowWordmark ? 'مع اسم الأكاديمية ✓' : 'الأيقونة فقط (موصى به)'}
+                  </button>
                   <button
                     type="button"
                     onClick={() => setAvatarRounded((v) => !v)}
-                    className={`w-full cursor-pointer rounded-xl border px-3 py-2.5 text-[12.5px] font-extrabold transition ${
+                    className={`cursor-pointer rounded-xl border px-3 py-2.5 text-[12.5px] font-extrabold transition ${
                       avatarRounded
                         ? 'border-[#003BE0] bg-[#EFF4FF] text-[#00238F]'
                         : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
@@ -811,7 +562,7 @@ export const BrandKitStudio: React.FC = () => {
                   >
                     {avatarRounded ? 'زوايا دائرية ✓' : 'مربع كامل للرفع'}
                   </button>
-                )}
+                </div>
 
                 <button
                   type="button"
@@ -819,7 +570,7 @@ export const BrandKitStudio: React.FC = () => {
                   onClick={() =>
                     void handleExportPng(
                       avatarRef,
-                      `haqq-tilawatihi-${avatarMark}-${avatarPreset}.png`,
+                      `haqq-tilawatihi-shaddah-${avatarPreset}.png`,
                       'avatar',
                       1080
                     )
@@ -984,6 +735,7 @@ export const BrandKitStudio: React.FC = () => {
                     <SafaraTypographyLogo
                       size="sm"
                       variant="onLight"
+                      showEmblem
                       showTagline={false}
                       interactive={false}
                       className="[&_.haqq-tilawat-lockup]:!text-[30px]"
@@ -1107,6 +859,7 @@ export const BrandKitStudio: React.FC = () => {
                     <SafaraTypographyLogo
                       size="sm"
                       variant={socialTemplate === 'feature' ? 'onLight' : 'original'}
+                      showEmblem
                       showTagline={false}
                       interactive={false}
                       className="[&_.haqq-tilawat-lockup]:!text-[24px]"

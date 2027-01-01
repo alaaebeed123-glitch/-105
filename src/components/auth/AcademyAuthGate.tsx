@@ -329,7 +329,7 @@ export const AcademyAuthGate: React.FC<AcademyAuthGateProps> = ({
             transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
             className="relative z-10 flex flex-col items-center gap-6 text-center"
           >
-            <SafaraTypographyLogo size="lg" diacriticsStyle="calligraphic" showTagline={false} interactive={false} />
+            <SafaraTypographyLogo size="lg" diacriticsStyle="calligraphic" showEmblem showTagline={false} interactive={false} />
             <div className="inline-flex items-center gap-2.5 text-[14px] font-semibold text-blue-100/90">
               <RefreshCw className="h-4 w-4 animate-spin" style={{ color: BRAND_AMBER }} aria-hidden="true" />
               <span>جاري التحقق من الحساب وتجهيز البوابة...</span>
@@ -361,7 +361,7 @@ export const AcademyAuthGate: React.FC<AcademyAuthGateProps> = ({
               transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
               className="mb-7"
             >
-              <SafaraTypographyLogo size="sm" diacriticsStyle="calligraphic" showTagline={false} interactive={false} />
+              <SafaraTypographyLogo size="sm" diacriticsStyle="calligraphic" showEmblem showTagline={false} interactive={false} />
             </motion.div>
 
             <motion.div
@@ -569,7 +569,7 @@ export const AcademyAuthGate: React.FC<AcademyAuthGateProps> = ({
               transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
               className="mb-7"
             >
-              <SafaraTypographyLogo size="sm" diacriticsStyle="calligraphic" showTagline={false} interactive={false} />
+              <SafaraTypographyLogo size="sm" diacriticsStyle="calligraphic" showEmblem showTagline={false} interactive={false} />
             </motion.div>
 
             <motion.div
@@ -748,6 +748,7 @@ export const AcademyAuthGate: React.FC<AcademyAuthGateProps> = ({
                   <SafaraTypographyLogo
                     size="lg"
                     diacriticsStyle="calligraphic"
+                    showEmblem
                     showTagline={false}
                     interactive={false}
                     animateEntrance={false}

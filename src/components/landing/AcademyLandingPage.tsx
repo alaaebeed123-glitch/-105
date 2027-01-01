@@ -347,6 +347,7 @@ export const AcademyLandingPage: React.FC<AcademyLandingPageProps> = ({
               <SafaraTypographyLogo
                 size="sm"
                 variant="original"
+                showEmblem
                 showTagline={false}
                 interactive={false}
                 className="[&_.haqq-tilawat-lockup]:!text-[29px]"
@@ -1124,6 +1125,7 @@ export const AcademyLandingPage: React.FC<AcademyLandingPageProps> = ({
             <SafaraTypographyLogo
               size="sm"
               variant="original"
+              showEmblem
               showTagline={false}
               interactive={false}
               className="[&_.haqq-tilawat-lockup]:!text-[25px]"

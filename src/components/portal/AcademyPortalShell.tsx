@@ -524,6 +524,7 @@ export const AcademyPortalShell: React.FC<AcademyPortalShellProps> = ({
             <SafaraTypographyLogo
               size="sm"
               variant="original"
+              showEmblem
               showTagline={false}
               interactive={false}
               className="[&_.haqq-tilawat-lockup]:!text-[21px] [&_.haqq-tilawat-lockup]:!leading-none sm:[&_.haqq-tilawat-lockup]:!text-[23px]"
