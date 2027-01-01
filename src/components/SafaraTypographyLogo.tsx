@@ -84,30 +84,30 @@ export const HaqqShaddahEmblem: React.FC<{
     >
       <defs>
         <linearGradient id={gradId} x1="100%" y1="0%" x2="0%" y2="100%">
-          <stop offset="0%" stopColor={isLight ? '#FBBF24' : '#FDE68A'} />
-          <stop offset="32%" stopColor={isLight ? '#F59E0B' : '#FCD34D'} />
-          <stop offset="68%" stopColor={isLight ? '#D97706' : '#FBBF24'} />
-          <stop offset="100%" stopColor={isLight ? '#B45309' : '#E89B0C'} />
+          <stop offset="0%" stopColor={isLight ? '#F59E0B' : '#FCD34D'} />
+          <stop offset="35%" stopColor={isLight ? '#D97706' : '#FBBF24'} />
+          <stop offset="70%" stopColor={isLight ? '#B45309' : '#F59E0B'} />
+          <stop offset="100%" stopColor={isLight ? '#92400E' : '#D97706'} />
         </linearGradient>
         <linearGradient id={rimId} x1="65%" y1="0%" x2="35%" y2="62%">
           <stop
             offset="0%"
-            stopColor={isLight ? '#FEF3C7' : '#FFFBEB'}
-            stopOpacity={isLight ? 0.46 : 0.56}
+            stopColor={isLight ? '#FDE68A' : '#FEF3C7'}
+            stopOpacity={isLight ? 0.40 : 0.50}
           />
           <stop
             offset="55%"
-            stopColor="#FDE68A"
-            stopOpacity={isLight ? 0.14 : 0.18}
+            stopColor={isLight ? '#F59E0B' : '#FCD34D'}
+            stopOpacity={isLight ? 0.12 : 0.16}
           />
-          <stop offset="100%" stopColor="#FDE68A" stopOpacity={0} />
+          <stop offset="100%" stopColor={isLight ? '#F59E0B' : '#FCD34D'} stopOpacity={0} />
         </linearGradient>
         <linearGradient id={bevelId} x1="45%" y1="45%" x2="55%" y2="100%">
-          <stop offset="0%" stopColor="#9A5B06" stopOpacity={0} />
+          <stop offset="0%" stopColor="#92400E" stopOpacity={0} />
           <stop
             offset="100%"
-            stopColor={isLight ? '#92400E' : '#9A5B06'}
-            stopOpacity={isLight ? 0.18 : 0.22}
+            stopColor={isLight ? '#78350F' : '#92400E'}
+            stopOpacity={isLight ? 0.20 : 0.24}
           />
         </linearGradient>
         <clipPath id={clipFathaId}>
@@ -122,8 +122,8 @@ export const HaqqShaddahEmblem: React.FC<{
               dx="0"
               dy="2.4"
               stdDeviation="2.6"
-              floodColor={isLight ? '#92400E' : '#021048'}
-              floodOpacity={isLight ? 0.16 : 0.34}
+              floodColor={isLight ? '#78350F' : '#021048'}
+              floodOpacity={isLight ? 0.18 : 0.36}
             />
           </filter>
         )}
@@ -224,10 +224,10 @@ export const FathaMark: React.FC<{
           {useGradient && (
             <defs>
               <linearGradient id={gradId} x1="100%" y1="0%" x2="0%" y2="100%">
-                <stop offset="0%" stopColor={isLight ? '#FBBF24' : '#FDE68A'} />
-                <stop offset="32%" stopColor={isLight ? '#F59E0B' : '#FCD34D'} />
-                <stop offset="68%" stopColor={isLight ? '#D97706' : '#FBBF24'} />
-                <stop offset="100%" stopColor={isLight ? '#B45309' : '#E89B0C'} />
+                <stop offset="0%" stopColor={isLight ? '#F59E0B' : '#FCD34D'} />
+                <stop offset="35%" stopColor={isLight ? '#D97706' : '#FBBF24'} />
+                <stop offset="70%" stopColor={isLight ? '#B45309' : '#F59E0B'} />
+                <stop offset="100%" stopColor={isLight ? '#92400E' : '#D97706'} />
               </linearGradient>
             </defs>
           )}
@@ -283,10 +283,10 @@ export const ShaddaFathaMark: React.FC<{
           {useGradient && (
             <defs>
               <linearGradient id={gradId} x1="100%" y1="0%" x2="0%" y2="100%">
-                <stop offset="0%" stopColor={isLight ? '#FBBF24' : '#FDE68A'} />
-                <stop offset="32%" stopColor={isLight ? '#F59E0B' : '#FCD34D'} />
-                <stop offset="68%" stopColor={isLight ? '#D97706' : '#FBBF24'} />
-                <stop offset="100%" stopColor={isLight ? '#B45309' : '#E89B0C'} />
+                <stop offset="0%" stopColor={isLight ? '#F59E0B' : '#FCD34D'} />
+                <stop offset="35%" stopColor={isLight ? '#D97706' : '#FBBF24'} />
+                <stop offset="70%" stopColor={isLight ? '#B45309' : '#F59E0B'} />
+                <stop offset="100%" stopColor={isLight ? '#92400E' : '#D97706'} />
               </linearGradient>
             </defs>
           )}
