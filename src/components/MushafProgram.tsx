@@ -7583,6 +7583,7 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
                           <SafaraTypographyLogo
                             size="sm"
                             variant={mushafPaperTheme === 'night' ? 'original' : 'onLight'}
+                            showEmblem
                             showTagline={false}
                             interactive={false}
                             instanceId="mushaf-mobile-brand-logo"

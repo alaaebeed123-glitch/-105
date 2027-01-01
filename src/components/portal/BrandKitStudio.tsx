@@ -279,6 +279,7 @@ export const BrandKitStudio: React.FC = () => {
       >
         <HaqqShaddahEmblem
           isLight={isLightAvatar}
+          elevated
           style={{
             width: `${iconW}px`,
             height: `${iconH}px`,

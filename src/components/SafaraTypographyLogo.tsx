@@ -50,7 +50,8 @@ export const HaqqMushafIcon: React.FC<{
 /**
  * شعار الشَّدَّة والفتحة الذهبية المطوّر المعتمد لمنصة «حَقَّ تِلَاوَتِهِ»
  * - شدة متطورة متناسقة ومتوازنة بكفتين عميقتين واضحتين، مع فتحة كاليغرافية مائلة متناغمة مع روح الشعار
- * - مصممة لتبقى واضحة ومقروءة من مقاس ١٦ بكسل وحتى ٥١٢ بكسل بدون أي توهج أو ظلّ خارجي
+ * - تدرج ذهبي مصقول متعدد الدرجات + لمعة حافة علوية رفيعة (Rim Light) + حواف سفلية برونزية ناعمة مقصوصة بدقة داخل الشكل
+ * - ظل هادي جداً يُفعّل فقط في الأيقونات المستقلة (elevated) ليبقى الشعار نظيفاً وهادئاً بجانب اسم الأكاديمية
  */
 export const HAQQ_EMBLEM_FATHA_PATH =
   'M 80.00 8.62 C 84.70 7.62, 88.49 10.09, 89.33 14.00 C 90.16 17.91, 87.41 21.36, 82.72 22.36 C 61.59 26.85, 39.56 30.92, 17.99 35.29 C 13.50 36.25, 9.82 34.37, 9.08 30.85 C 8.33 27.33, 11.11 24.08, 15.81 23.08 C 37.05 18.16, 58.48 13.19, 80.00 8.62 Z';
@@ -60,10 +61,18 @@ export const HAQQ_EMBLEM_SHADDAH_PATH =
 
 export const HaqqShaddahEmblem: React.FC<{
   isLight?: boolean;
+  elevated?: boolean;
   className?: string;
   style?: React.CSSProperties;
-}> = ({ isLight = false, className = 'haqq-shaddah-emblem', style }) => {
-  const gradId = `haqq-shaddah-emblem-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
+}> = ({ isLight = false, elevated = false, className = 'haqq-shaddah-emblem', style }) => {
+  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  const gradId = `haqq-emb-gold-${uid}`;
+  const rimId = `haqq-emb-rim-${uid}`;
+  const bevelId = `haqq-emb-bevel-${uid}`;
+  const clipFathaId = `haqq-emb-clip-f-${uid}`;
+  const clipShaddahId = `haqq-emb-clip-s-${uid}`;
+  const shadowId = `haqq-emb-shadow-${uid}`;
+
   return (
     <svg
       className={className}
@@ -74,14 +83,90 @@ export const HaqqShaddahEmblem: React.FC<{
       aria-hidden="true"
     >
       <defs>
-        <linearGradient id={gradId} x1="85%" y1="0%" x2="15%" y2="100%">
-          <stop offset="0%" stopColor={isLight ? '#F59E0B' : '#FBBF24'} />
-          <stop offset="50%" stopColor={isLight ? '#E58E08' : '#F59E0B'} />
-          <stop offset="100%" stopColor={isLight ? '#D97706' : '#E5920A'} />
+        <linearGradient id={gradId} x1="100%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stopColor={isLight ? '#FBBF24' : '#FDE68A'} />
+          <stop offset="32%" stopColor={isLight ? '#F59E0B' : '#FCD34D'} />
+          <stop offset="68%" stopColor={isLight ? '#D97706' : '#FBBF24'} />
+          <stop offset="100%" stopColor={isLight ? '#B45309' : '#E89B0C'} />
         </linearGradient>
+        <linearGradient id={rimId} x1="65%" y1="0%" x2="35%" y2="62%">
+          <stop
+            offset="0%"
+            stopColor={isLight ? '#FEF3C7' : '#FFFBEB'}
+            stopOpacity={isLight ? 0.46 : 0.56}
+          />
+          <stop
+            offset="55%"
+            stopColor="#FDE68A"
+            stopOpacity={isLight ? 0.14 : 0.18}
+          />
+          <stop offset="100%" stopColor="#FDE68A" stopOpacity={0} />
+        </linearGradient>
+        <linearGradient id={bevelId} x1="45%" y1="45%" x2="55%" y2="100%">
+          <stop offset="0%" stopColor="#9A5B06" stopOpacity={0} />
+          <stop
+            offset="100%"
+            stopColor={isLight ? '#92400E' : '#9A5B06'}
+            stopOpacity={isLight ? 0.18 : 0.22}
+          />
+        </linearGradient>
+        <clipPath id={clipFathaId}>
+          <path d={HAQQ_EMBLEM_FATHA_PATH} />
+        </clipPath>
+        <clipPath id={clipShaddahId}>
+          <path d={HAQQ_EMBLEM_SHADDAH_PATH} />
+        </clipPath>
+        {elevated && (
+          <filter id={shadowId} x="-18%" y="-18%" width="136%" height="148%">
+            <feDropShadow
+              dx="0"
+              dy="2.4"
+              stdDeviation="2.6"
+              floodColor={isLight ? '#92400E' : '#021048'}
+              floodOpacity={isLight ? 0.16 : 0.34}
+            />
+          </filter>
+        )}
       </defs>
-      <path fill={`url(#${gradId})`} d={HAQQ_EMBLEM_FATHA_PATH} />
-      <path fill={`url(#${gradId})`} d={HAQQ_EMBLEM_SHADDAH_PATH} />
+      <g filter={elevated ? `url(#${shadowId})` : undefined}>
+        {/* Fathah: sculpted gold fill + clipped top rim light + subtle bottom bevel */}
+        <path fill={`url(#${gradId})`} d={HAQQ_EMBLEM_FATHA_PATH} />
+        <g clipPath={`url(#${clipFathaId})`}>
+          <path
+            d={HAQQ_EMBLEM_FATHA_PATH}
+            fill="none"
+            stroke={`url(#${rimId})`}
+            strokeWidth={2.6}
+            transform="translate(0 0.55)"
+          />
+          <path
+            d={HAQQ_EMBLEM_FATHA_PATH}
+            fill="none"
+            stroke={`url(#${bevelId})`}
+            strokeWidth={2.2}
+            transform="translate(0 -0.45)"
+          />
+        </g>
+
+        {/* Shaddah: sculpted gold fill + clipped top rim light + subtle bottom bevel */}
+        <path fill={`url(#${gradId})`} d={HAQQ_EMBLEM_SHADDAH_PATH} />
+        <g clipPath={`url(#${clipShaddahId})`}>
+          <path
+            d={HAQQ_EMBLEM_SHADDAH_PATH}
+            fill="none"
+            stroke={`url(#${rimId})`}
+            strokeWidth={2.6}
+            transform="translate(0 0.55)"
+          />
+          <path
+            d={HAQQ_EMBLEM_SHADDAH_PATH}
+            fill="none"
+            stroke={`url(#${bevelId})`}
+            strokeWidth={2.2}
+            transform="translate(0 -0.45)"
+          />
+        </g>
+      </g>
     </svg>
   );
 };
@@ -138,10 +223,11 @@ export const FathaMark: React.FC<{
         <>
           {useGradient && (
             <defs>
-              <linearGradient id={gradId} x1="88%" y1="0%" x2="12%" y2="100%">
-                <stop offset="0%" stopColor={isLight ? '#F59E0B' : '#FBBF24'} />
-                <stop offset="50%" stopColor={isLight ? '#E58E08' : '#F59E0B'} />
-                <stop offset="100%" stopColor={isLight ? '#D97706' : '#E5920A'} />
+              <linearGradient id={gradId} x1="100%" y1="0%" x2="0%" y2="100%">
+                <stop offset="0%" stopColor={isLight ? '#FBBF24' : '#FDE68A'} />
+                <stop offset="32%" stopColor={isLight ? '#F59E0B' : '#FCD34D'} />
+                <stop offset="68%" stopColor={isLight ? '#D97706' : '#FBBF24'} />
+                <stop offset="100%" stopColor={isLight ? '#B45309' : '#E89B0C'} />
               </linearGradient>
             </defs>
           )}
@@ -196,10 +282,11 @@ export const ShaddaFathaMark: React.FC<{
         <>
           {useGradient && (
             <defs>
-              <linearGradient id={gradId} x1="85%" y1="0%" x2="15%" y2="100%">
-                <stop offset="0%" stopColor={isLight ? '#F59E0B' : '#FBBF24'} />
-                <stop offset="50%" stopColor={isLight ? '#E58E08' : '#F59E0B'} />
-                <stop offset="100%" stopColor={isLight ? '#D97706' : '#E5920A'} />
+              <linearGradient id={gradId} x1="100%" y1="0%" x2="0%" y2="100%">
+                <stop offset="0%" stopColor={isLight ? '#FBBF24' : '#FDE68A'} />
+                <stop offset="32%" stopColor={isLight ? '#F59E0B' : '#FCD34D'} />
+                <stop offset="68%" stopColor={isLight ? '#D97706' : '#FBBF24'} />
+                <stop offset="100%" stopColor={isLight ? '#B45309' : '#E89B0C'} />
               </linearGradient>
             </defs>
           )}
@@ -257,7 +344,7 @@ export const SafaraLogo: React.FC<SafaraLogoProps> = ({
   const isOpticalLarge = size === 'lg';
   const useGradient =
     isCalligraphic &&
-    (diacriticsFill === 'gradient' || (diacriticsFill === 'auto' && !isLight));
+    (diacriticsFill === 'gradient' || diacriticsFill === 'auto');
   const markColor = isLight ? '#D97706' : '#F59E0B';
   const fathaStroke = '7.0';
   const shaddaStroke = '6.2';
