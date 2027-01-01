@@ -162,7 +162,7 @@ const HaqqStackedWordmark: React.FC<{
   showBook?: boolean;
   align?: 'center' | 'right';
 }> = ({ inkColor, markColor, isLight, scale = 1, showBook = false, align = 'center' }) => {
-  const wordFs = showBook ? 54 : 66;
+  const wordFs = showBook ? 50 : 60;
   return (
     <div
       className="haqq-brand-container is-original-preset is-calligraphic-diacritics size-lg relative z-10 flex flex-col items-center justify-center select-none"
@@ -181,11 +181,11 @@ const HaqqStackedWordmark: React.FC<{
           inkColor={inkColor}
           ribbonColor={markColor}
           style={{
-            width: '58px',
-            height: '40px',
+            width: '54px',
+            height: '38px',
             display: 'block',
             top: 0,
-            marginBottom: '22px',
+            marginBottom: '20px',
             flexShrink: 0,
           }}
         />
@@ -198,9 +198,12 @@ const HaqqStackedWordmark: React.FC<{
           fontSize: `${wordFs}px`,
           lineHeight: 1,
           color: inkColor,
-          gap: showBook ? '12px' : '15px',
-          paddingTop: showBook ? '0px' : '18px',
+          gap: showBook ? '11px' : '14px',
+          paddingTop: showBook ? '0px' : '16px',
           paddingBottom: '2px',
+          filter: !isLight
+            ? 'drop-shadow(0 5px 11px rgba(0, 11, 56, 0.34))'
+            : 'drop-shadow(0 2px 4px rgba(8, 28, 92, 0.10))',
         }}
       >
         <span className="haqq-tilawat-word is-haqq">
@@ -866,12 +869,22 @@ export const BrandKitStudio: React.FC = () => {
                           ref={item.ref}
                           className="relative flex h-[200px] w-[200px] shrink-0 items-center justify-center overflow-hidden rounded-[34px] shadow-[0_14px_30px_-14px_rgba(2,14,72,0.35)]"
                           style={{
-                            background: item.darkBg
-                              ? 'linear-gradient(145deg, #04134A 0%, #00238F 65%, #0038CC 100%)'
-                              : '#FFFFFF',
+                            background: item.darkBg ? '#002DB3' : '#FFFFFF',
                             border: item.darkBg ? 'none' : '2px solid #E5EEFC',
                           }}
                         >
+                          {item.darkBg && (
+                            <div className="pointer-events-none absolute inset-0" aria-hidden="true">
+                              <SilkWaveBackground variant="section" />
+                            </div>
+                          )}
+                          {item.darkBg && (
+                            <div
+                              className="pointer-events-none absolute inset-2.5 rounded-[26px] border"
+                              style={{ borderColor: 'rgba(255, 255, 255, 0.22)' }}
+                              aria-hidden="true"
+                            />
+                          )}
                           <HaqqStackedWordmark
                             inkColor={item.darkBg ? '#FFFFFF' : '#003BE0'}
                             markColor={item.darkBg ? '#F59E0B' : '#D97706'}
@@ -985,14 +998,14 @@ export const BrandKitStudio: React.FC = () => {
                     {
                       title: 'حَقَّ / تِلَاوَتِهِ (داكن)',
                       badge: 'المعتمدة',
-                      src: '/brand/icon-white.svg?v=11',
+                      src: '/brand/icon-white.svg?v=12',
                       filename: 'haqq-tilawatihi-icon-white.svg',
                       darkBg: true,
                     },
                     {
                       title: 'حَقَّ / تِلَاوَتِهِ (فاتح)',
                       badge: 'المعتمدة',
-                      src: '/brand/icon-blue.svg?v=11',
+                      src: '/brand/icon-blue.svg?v=12',
                       filename: 'haqq-tilawatihi-icon-blue.svg',
                       darkBg: false,
                     },
@@ -1016,16 +1029,19 @@ export const BrandKitStudio: React.FC = () => {
                       className="flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs"
                     >
                       <div
-                        className="relative flex h-[132px] w-full items-center justify-center p-5"
+                        className="relative flex h-[132px] w-full items-center justify-center overflow-hidden p-5"
                         style={{
-                          background: item.darkBg
-                            ? 'linear-gradient(145deg, #04134A 0%, #00238F 65%, #0038CC 100%)'
-                            : '#F8FAFF',
+                          background: item.darkBg ? '#002DB3' : '#F8FAFF',
                           borderBottom: item.darkBg ? 'none' : '1px solid #E5EEFC',
                         }}
                       >
+                        {item.darkBg && (
+                          <div className="pointer-events-none absolute inset-0" aria-hidden="true">
+                            <SilkWaveBackground variant="section" />
+                          </div>
+                        )}
                         <span
-                          className={`absolute top-2.5 right-2.5 rounded-lg px-2 py-0.5 text-[10.5px] font-extrabold ${
+                          className={`absolute top-2.5 right-2.5 z-10 rounded-lg px-2 py-0.5 text-[10.5px] font-extrabold ${
                             item.darkBg
                               ? 'bg-white/15 text-amber-200'
                               : 'bg-[#EFF4FF] text-[#00238F]'
@@ -1036,7 +1052,7 @@ export const BrandKitStudio: React.FC = () => {
                         <img
                           src={item.src}
                           alt={item.title}
-                          className="h-16 w-16 object-contain"
+                          className="relative z-10 h-16 w-16 object-contain"
                           loading="lazy"
                         />
                       </div>
