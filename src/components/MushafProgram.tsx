@@ -963,6 +963,8 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
   const mobileFloatPenOpen = mobileFloatingBar === 'pen';
   const mobileSwipeStartRef = useRef<{ x: number; y: number } | null>(null);
   const mobileTapSuppressedRef = useRef(false);
+  const pullSearchArmedRef = useRef(false);
+  const [pullSearchDistance, setPullSearchDistance] = useState(0);
   const longPressTimerRef = useRef<number | null>(null);
   const longPressOriginRef = useRef<{ x: number; y: number } | null>(null);
   const ayahMenuDismissedAtRef = useRef<number>(0);
@@ -1928,24 +1930,20 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
       if (clampedMushafPageRef.current !== pageNum) return strokes;
 
       const bodyEl = pageBodyRef.current;
-      const innerEl = bodyEl?.parentElement ?? null;
-      if (!bodyEl || !innerEl) return strokes;
+      if (!bodyEl) return strokes;
 
       const bodyRect = bodyEl.getBoundingClientRect();
-      const innerRect = innerEl.getBoundingClientRect();
-      if (bodyRect.height <= 0 || innerRect.height <= 0 || innerRect.width <= 0) return strokes;
+      if (bodyRect.height <= 0 || bodyRect.width <= 0) return strokes;
 
-      const headerTopOffset = Math.max(0, bodyRect.top - innerRect.top);
-      const footerBottomSpace = Math.max(0, innerRect.bottom - bodyRect.bottom);
       const rowH = bodyRect.height / iso.keptCount;
       const fullBodyH = rowH * iso.totalSlots;
-      const fullOverlayH = headerTopOffset + fullBodyH + footerBottomSpace;
-      const keptOverlayH = innerRect.height;
-      const overlayW = innerRect.width;
+      const fullOverlayH = fullBodyH;
+      const keptOverlayH = bodyRect.height;
+      const overlayW = bodyRect.width;
       if (fullOverlayH <= 0 || keptOverlayH <= 0) return strokes;
 
-      const bandTopPx = headerTopOffset + iso.droppedLeading * rowH;
-      const bandBottomPx = headerTopOffset + (iso.droppedLeading + iso.keptCount) * rowH;
+      const bandTopPx = iso.droppedLeading * rowH;
+      const bandBottomPx = (iso.droppedLeading + iso.keptCount) * rowH;
       const minAllowedPx = bandTopPx - (iso.droppedLeading > 0 ? rowH * 0.08 : rowH * 0.55);
       const maxAllowedPx = bandBottomPx + (iso.droppedTrailing > 0 ? rowH * 0.08 : rowH * 0.55);
       const shiftPx = iso.droppedLeading * rowH;
@@ -2105,63 +2103,81 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
       Boolean(actorEmail) &&
       !studentIdOverride;
 
+    let disposed = false;
     let isFirstSnapshot = true;
     let cloudLoaded = false;
-    let lastCloudSig = '';
+    let lastServerSig = '';
     let pendingSaveTimer: number | null = null;
-    let dirtyToSave: AnnotationStroke[] | null = null;
+    let pendingLocalStrokes: AnnotationStroke[] | null = null;
+    let inFlightWrites = 0;
+
+    const cancelPendingTimer = () => {
+      if (pendingSaveTimer !== null) {
+        window.clearTimeout(pendingSaveTimer);
+        pendingSaveTimer = null;
+      }
+    };
 
     const flushToCloud = (strokesToWrite: AnnotationStroke[]) => {
       if (!canWriteCloud || !actorEmail) return;
-      const sig = computeStrokesSignature(strokesToWrite);
-      lastCloudSig = sig;
-      dirtyToSave = null;
+      const targetSig = computeStrokesSignature(strokesToWrite);
+      pendingLocalStrokes = null;
+      inFlightWrites += 1;
       void saveStudentMushafPageAnnotations({
         studentId,
         pageNum,
         strokes: strokesToWrite,
         actorEmail,
+      }).finally(() => {
+        inFlightWrites = Math.max(0, inFlightWrites - 1);
+        if (!disposed && inFlightWrites === 0 && pendingLocalStrokes === null) {
+          lastServerSig = targetSig;
+        }
       });
     };
 
     const scheduleCloudSave = (strokesToWrite: AnnotationStroke[]) => {
       if (!canWriteCloud) return;
-      dirtyToSave = strokesToWrite;
-      if (pendingSaveTimer !== null) {
-        window.clearTimeout(pendingSaveTimer);
-      }
+      pendingLocalStrokes = strokesToWrite;
+      cancelPendingTimer();
       pendingSaveTimer = window.setTimeout(() => {
         pendingSaveTimer = null;
-        if (dirtyToSave !== null) {
-          flushToCloud(dirtyToSave);
+        if (pendingLocalStrokes !== null) {
+          flushToCloud(pendingLocalStrokes);
         }
-      }, 550);
+      }, 420);
     };
 
     const unsubRemote = subscribeStudentMushafPageAnnotations(
       studentId,
       pageNum,
-      (remoteStrokes, exists) => {
+      (remoteStrokes, exists, meta) => {
         const wasFirst = isFirstSnapshot;
         isFirstSnapshot = false;
         cloudLoaded = true;
         const remoteSig = computeStrokesSignature(remoteStrokes);
 
-        if (dirtyToSave !== null) {
-          if (pendingSaveTimer === null) {
-            scheduleCloudSave(dirtyToSave);
+        if (canWriteCloud) {
+          // Never overwrite the teacher's active local state while edits are queued or saving
+          if (pendingLocalStrokes !== null) {
+            if (pendingSaveTimer === null) {
+              scheduleCloudSave(pendingLocalStrokes);
+            }
+            return;
           }
-          return;
+          if (inFlightWrites > 0 || meta.hasPendingWrites) {
+            return;
+          }
         }
 
+        lastServerSig = remoteSig;
+
         if (exists) {
-          lastCloudSig = remoteSig;
           hydrateSurfaceFromCloud(surfaceId, remoteStrokes);
           return;
         }
 
         // Document does not exist in Firestore
-        lastCloudSig = remoteSig;
         if (!canWriteCloud) {
           hydrateSurfaceFromCloud(surfaceId, []);
           return;
@@ -2182,10 +2198,14 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
       ? subscribeSurfaceStrokes(surfaceId, (nextStrokes) => {
           const nextSig = computeStrokesSignature(nextStrokes);
           if (!cloudLoaded) {
-            dirtyToSave = nextStrokes;
+            pendingLocalStrokes = nextStrokes;
             return;
           }
-          if (nextSig === lastCloudSig) {
+          // If local strokes reverted to what is already saved on the server (e.g. Ctrl+Z within debounce),
+          // cancel any pending upload so the undone stroke is NEVER resurrected!
+          if (nextSig === lastServerSig && inFlightWrites === 0) {
+            cancelPendingTimer();
+            pendingLocalStrokes = null;
             return;
           }
           scheduleCloudSave(nextStrokes);
@@ -2193,15 +2213,13 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
       : () => {};
 
     return () => {
+      disposed = true;
       unsubLocal();
       unsubRemote();
-      if (pendingSaveTimer !== null) {
-        window.clearTimeout(pendingSaveTimer);
-        pendingSaveTimer = null;
-      }
-      if (canWriteCloud && dirtyToSave !== null && actorEmail) {
-        const finalStrokes = dirtyToSave;
-        dirtyToSave = null;
+      cancelPendingTimer();
+      if (canWriteCloud && pendingLocalStrokes !== null && actorEmail) {
+        const finalStrokes = pendingLocalStrokes;
+        pendingLocalStrokes = null;
         void saveStudentMushafPageAnnotations({
           studentId,
           pageNum,
@@ -2515,6 +2533,8 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
   useEffect(() => {
     if (activeAnnotationTool !== 'cursor') {
       mobileSwipeStartRef.current = null;
+      pullSearchArmedRef.current = false;
+      setPullSearchDistance(0);
       if (longPressTimerRef.current !== null) {
         window.clearTimeout(longPressTimerRef.current);
         longPressTimerRef.current = null;
@@ -6058,6 +6078,8 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
       onTouchStart={(e) => {
         lastPointerTypeRef.current = 'touch';
         cancelAyahLongPress();
+        pullSearchArmedRef.current = false;
+        setPullSearchDistance(0);
         if (isStandalone) {
           mobileTapSuppressedRef.current = false;
         }
@@ -6091,6 +6113,13 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
             x: touch.clientX,
             y: touch.clientY,
           };
+          const atTopOfScroll = typeof window === 'undefined' || window.scrollY <= 4;
+          pullSearchArmedRef.current =
+            isMobileMushafViewport() &&
+            !mobileDockOpen &&
+            mobileFloatingBar === 'none' &&
+            atTopOfScroll &&
+            touch.clientY >= 36;
         }
         if (
           !isHifzHidden &&
@@ -6114,6 +6143,8 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
                 longPressTimerRef.current = null;
                 longPressOriginRef.current = null;
                 mobileSwipeStartRef.current = null;
+                pullSearchArmedRef.current = false;
+                setPullSearchDistance(0);
                 mobileTapSuppressedRef.current = true;
                 try {
                   navigator.vibrate?.(12);
@@ -6129,25 +6160,51 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
       onTouchMove={(e) => {
         if (activeAnnotationTool !== 'cursor') {
           mobileSwipeStartRef.current = null;
+          pullSearchArmedRef.current = false;
+          setPullSearchDistance(0);
           cancelAyahLongPress();
           return;
         }
+        if (e.touches.length !== 1) {
+          pullSearchArmedRef.current = false;
+          setPullSearchDistance(0);
+          return;
+        }
+        const touch = e.touches[0];
         const origin = longPressOriginRef.current;
-        if (!origin || e.touches.length !== 1) return;
-        const dx = e.touches[0].clientX - origin.x;
-        const dy = e.touches[0].clientY - origin.y;
-        if (Math.abs(dx) > 10 || Math.abs(dy) > 10) {
-          cancelAyahLongPress();
+        if (origin) {
+          const ldx = touch.clientX - origin.x;
+          const ldy = touch.clientY - origin.y;
+          if (Math.abs(ldx) > 10 || Math.abs(ldy) > 10) {
+            cancelAyahLongPress();
+          }
+        }
+        if (pullSearchArmedRef.current && mobileSwipeStartRef.current) {
+          const dx = touch.clientX - mobileSwipeStartRef.current.x;
+          const dy = touch.clientY - mobileSwipeStartRef.current.y;
+          const atTopOfScroll = typeof window === 'undefined' || window.scrollY <= 4;
+          if (!atTopOfScroll || dy < -10 || (Math.abs(dx) > 22 && dy < Math.abs(dx) * 1.45)) {
+            pullSearchArmedRef.current = false;
+            setPullSearchDistance(0);
+          } else if (dy > 16 && dy > Math.abs(dx) * 1.45) {
+            cancelAyahLongPress();
+            setPullSearchDistance(Math.min(108, Math.round(dy)));
+          }
         }
       }}
       onTouchCancel={() => {
         cancelAyahLongPress();
         mobileSwipeStartRef.current = null;
+        pullSearchArmedRef.current = false;
+        setPullSearchDistance(0);
       }}
       onTouchEnd={(e) => {
         cancelAyahLongPress();
         const start = mobileSwipeStartRef.current;
+        const wasPullSearchArmed = pullSearchArmedRef.current;
         mobileSwipeStartRef.current = null;
+        pullSearchArmedRef.current = false;
+        setPullSearchDistance(0);
         if (
           !isStandalone ||
           activeAnnotationTool !== 'cursor' ||
@@ -6167,6 +6224,17 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
         const dy = e.changedTouches[0].clientY - start.y;
         if (Math.abs(dx) > 12 || Math.abs(dy) > 12) {
           mobileTapSuppressedRef.current = true;
+        }
+        // Pull down cleanly to open Quran search (guarded against horizontal swipes & page scrolling)
+        if (
+          wasPullSearchArmed &&
+          dy >= 70 &&
+          dy >= Math.abs(dx) * 1.55 &&
+          (typeof window === 'undefined' || window.scrollY <= 4)
+        ) {
+          closeMobileDock();
+          setIsSearchModalOpen(true);
+          return;
         }
         if (Math.abs(dx) < 58 || Math.abs(dx) < Math.abs(dy) * 1.45) return;
         if (dx > 0) {
@@ -7796,7 +7864,31 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
                       ) : (
                         <div className="mushaf-page-loading">جارٍ تحميل صفحات المصحف الشريف...</div>
                       )}
+
+                      <AnnotationSurface
+                        surfaceId={getMushafPageSurfaceId(pageNum)}
+                        isActive={isActive}
+                        ariaLabel={`طبقة الرسم والتظليل على صفحة ${toArabicDigits(pageNum)}`}
+                      />
                     </div>
+
+                    {isStandalone && pullSearchDistance >= 22 && (
+                      <div
+                        dir="rtl"
+                        aria-hidden="true"
+                        className={`pointer-events-none fixed left-1/2 top-4 z-[90] flex -translate-x-1/2 items-center gap-2 rounded-2xl border px-3.5 py-2 text-xs font-extrabold shadow-lg transition-colors duration-150 ${
+                          pullSearchDistance >= 70
+                            ? 'border-[#0035D1] bg-[#0035D1] text-white'
+                            : 'border-[#0035D1]/20 bg-white/95 text-[#0B1F5E]'
+                        }`}
+                        style={{
+                          transform: `translate(-50%, ${Math.min(46, Math.round((pullSearchDistance - 22) * 0.55))}px)`,
+                        }}
+                      >
+                        <Search className="h-3.5 w-3.5 shrink-0" strokeWidth={2.4} />
+                        <span>{pullSearchDistance >= 70 ? 'أفلت لفتح البحث' : 'اسحب لأسفل للبحث'}</span>
+                      </div>
+                    )}
 
                     <footer
                       className={`mushaf-page-footer ${isStandalone ? 'is-mobile-dock-trigger' : ''}`}
@@ -7822,12 +7914,6 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
                         <span className="mushaf-mobile-dock-hint" aria-hidden="true" />
                       )}
                     </footer>
-
-                    <AnnotationSurface
-                      surfaceId={getMushafPageSurfaceId(pageNum)}
-                      isActive={isActive}
-                      ariaLabel={`طبقة الرسم والتظليل على صفحة ${toArabicDigits(pageNum)}`}
-                    />
                   </div>
                 </div>
 

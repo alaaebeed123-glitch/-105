@@ -788,6 +788,7 @@ export const AnnotationProvider: React.FC<AnnotationProviderProps> = ({
           let changed = false;
           const next = { ...prev };
           for (const [id, strokes] of Object.entries(idbSurfaces)) {
+            if (cloudHydratedSurfacesRef.current.has(id)) continue;
             const existing = prev[id];
             if (
               !existing ||
@@ -1197,6 +1198,7 @@ export const AnnotationProvider: React.FC<AnnotationProviderProps> = ({
     new Map()
   );
   const lastNotifiedStrokesRef = useRef<Map<string, AnnotationStroke[]>>(new Map());
+  const cloudHydratedSurfacesRef = useRef<Set<string>>(new Set());
 
   const subscribeSurfaceStrokes = useCallback(
     (surfaceId: string, listener: (strokes: AnnotationStroke[]) => void): (() => void) => {
@@ -1204,6 +1206,10 @@ export const AnnotationProvider: React.FC<AnnotationProviderProps> = ({
       if (!set) {
         set = new Set();
         surfaceListenersRef.current.set(surfaceId, set);
+        lastNotifiedStrokesRef.current.set(
+          surfaceId,
+          surfacesRef.current[surfaceId]?.strokes ?? EMPTY_STROKES
+        );
       }
       set.add(listener);
       return () => {
@@ -1232,6 +1238,7 @@ export const AnnotationProvider: React.FC<AnnotationProviderProps> = ({
 
   const hydrateSurfaceFromCloud = useCallback(
     (surfaceId: string, cloudStrokes: AnnotationStroke[]) => {
+      cloudHydratedSurfacesRef.current.add(surfaceId);
       const incomingSig = computeStrokesSignature(cloudStrokes);
       setSurfaces((prev) => {
         const cur = prev[surfaceId];
@@ -1239,10 +1246,14 @@ export const AnnotationProvider: React.FC<AnnotationProviderProps> = ({
         if (currentSig === incomingSig) {
           return prev;
         }
+        const nextStrokes = cloudStrokes.length > 0 ? cloudStrokes.slice() : EMPTY_STROKES;
+        if (surfaceListenersRef.current.has(surfaceId)) {
+          lastNotifiedStrokesRef.current.set(surfaceId, nextStrokes);
+        }
         return {
           ...prev,
           [surfaceId]: {
-            strokes: cloudStrokes.slice(),
+            strokes: nextStrokes,
             past: [],
             future: [],
           },

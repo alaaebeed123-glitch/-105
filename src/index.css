@@ -9395,7 +9395,7 @@ footer#main-footer {
 :is(#panel-apply > #card-level3-apply > #sub-surah > #surah-frame, #mushaf-standalone-shell > #sub-surah) .mushaf-page-body.is-opening-spread {
   grid-template-rows: repeat(8, minmax(0, 1fr));
   align-content: center;
-  padding: 0 clamp(4px, 0.8vw, 12px);
+  padding: 0;
 }
 
 :is(#panel-apply > #card-level3-apply > #sub-surah > #surah-frame, #mushaf-standalone-shell > #sub-surah) .mushaf-book-spread.is-single-page .mushaf-page-body.is-opening-spread {
@@ -36864,8 +36864,8 @@ body:has(.app-view-host.is-active .games-program-shell) #main-footer {
     height: auto !important;
     max-height: none !important;
     aspect-ratio: auto !important;
-    padding: 2px 4px !important;
-    margin-block: 0 !important;
+    padding: 0 !important;
+    margin: 2px 0 !important;
   }
 
   #mushaf-standalone-shell > #sub-surah[data-variant="standalone"] .mushaf-page-body.is-opening-spread,
@@ -36875,8 +36875,8 @@ body:has(.app-view-host.is-active .games-program-shell) #main-footer {
     height: auto !important;
     max-height: none !important;
     aspect-ratio: auto !important;
-    padding: 8dvh 4px !important;
-    margin-block: 0 !important;
+    padding: 0 !important;
+    margin: 8dvh 0 !important;
   }
 
   /* Theme-Aware Centered Bottom Page Number Badge (Locked Full-Width Tap Strip) */
@@ -39608,8 +39608,8 @@ body:has(.app-view-host.is-active .games-program-shell) #main-footer {
     grid-template-rows: none !important;
     grid-auto-rows: minmax(76px, auto) !important;
     row-gap: 10px !important;
-    padding: 8px 4px 20px !important;
-    margin-block: 0 !important;
+    padding: 0 !important;
+    margin: 8px 0 20px !important;
   }
 
   #mushaf-standalone-shell > #sub-surah[data-variant="standalone"] .mushaf-line-row {

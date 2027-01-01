@@ -235,18 +235,46 @@ export function sanitizeStrokesForFirestore(
   return out;
 }
 
+function shapeSignature(shape: AnnotationShape | undefined): string {
+  if (!shape) return '';
+  switch (shape.type) {
+    case 'line':
+      return `L:${round1(shape.x1)},${round1(shape.y1)},${round1(shape.x2)},${round1(shape.y2)}`;
+    case 'arc':
+      return `C:${round1(shape.x1)},${round1(shape.y1)},${round1(shape.cx)},${round1(shape.cy)},${round1(shape.x2)},${round1(shape.y2)}`;
+    case 'ellipse':
+      return `E:${round1(shape.cx)},${round1(shape.cy)},${round1(shape.rx)},${round1(shape.ry)},${round2(shape.rotation ?? 0)},${shape.isCircle ? 1 : 0}`;
+    case 'polygon':
+      return `P:${shape.closed ? 1 : 0}:${shape.points.map((v) => `${round1(v.x)},${round1(v.y)}`).join(',')}`;
+    case 'arrow':
+      return `A:${round1(shape.x1)},${round1(shape.y1)},${round1(shape.x2)},${round1(shape.y2)},${shape.bidirectional ? 1 : 0}`;
+    case 'brace':
+      return `B:${round1(shape.x1)},${round1(shape.y1)},${round1(shape.x2)},${round1(shape.y2)},${round1(shape.depth)}`;
+    case 'curve':
+      return `U:${shape.points.length}:${shape.points.map((v) => `${round1(v.x)},${round1(v.y)}`).join(',')}`;
+    default:
+      return '';
+  }
+}
+
 export function computeStrokesSignature(strokes: ReadonlyArray<AnnotationStroke>): string {
   if (!strokes || strokes.length === 0) return 'empty';
-  let acc = `${strokes.length}|`;
-  for (let i = 0; i < strokes.length; i += 1) {
-    const s = strokes[i];
+  const canonical = sanitizeStrokesForFirestore(strokes);
+  if (canonical.length === 0) return 'empty';
+  let acc = `${canonical.length}|`;
+  for (let i = 0; i < canonical.length; i += 1) {
+    const s = canonical[i];
     const pts = s.points || [];
     const first = pts[0];
     const last = pts[pts.length - 1];
-    acc += `${s.id}:${s.kind}:${s.color}:${round2(s.size)}:${round2(s.opacity)}:${s.revealed ? 1 : 0}:${pts.length}:${first ? `${round1(first.x)},${round1(first.y)}` : ''}:${last ? `${round1(last.x)},${round1(last.y)}` : ''}:${s.shape?.type || ''};`;
+    acc += `${s.id}:${s.kind}:${s.color}:${round2(s.size)}:${round2(s.opacity)}:${s.revealed ? 1 : 0}:${pts.length}:${first ? `${round1(first.x)},${round1(first.y)}` : ''}:${last ? `${round1(last.x)},${round1(last.y)}` : ''}:${shapeSignature(s.shape)};`;
   }
   return acc;
 }
+
+// Per-document sequential write queue to guarantee rapid draw/undo/erase/clear writes
+// can NEVER complete out of order in Firestore.
+const pendingDocWriteChains = new Map<string, Promise<void>>();
 
 export async function saveStudentMushafPageAnnotations(opts: {
   studentId: string;
@@ -261,44 +289,67 @@ export async function saveStudentMushafPageAnnotations(opts: {
     return;
   }
   const pageId = `page_${pageNum}`;
+  const docKey = `${studentId}:${pageId}`;
   const path = `academyStudents/${studentId}/mushafAnnotations/${pageId}`;
   const ref = doc(db, 'academyStudents', studentId, 'mushafAnnotations', pageId);
   const sanitized = sanitizeStrokesForFirestore(opts.strokes);
 
-  try {
-    const snap = await getDoc(ref);
-    if (sanitized.length === 0) {
-      if (snap.exists()) {
-        await deleteDoc(ref);
+  const prevChain = pendingDocWriteChains.get(docKey) ?? Promise.resolve();
+  const runWrite = async () => {
+    try {
+      const snap = await getDoc(ref);
+      if (sanitized.length === 0) {
+        if (snap.exists()) {
+          await deleteDoc(ref);
+        }
+        return;
       }
-      return;
+      if (snap.exists()) {
+        await updateDoc(ref, {
+          strokes: sanitized,
+          updatedByEmail,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        await setDoc(ref, {
+          id: pageId,
+          studentId,
+          pageNum,
+          strokes: sanitized,
+          updatedByEmail,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, path);
     }
-    if (snap.exists()) {
-      await updateDoc(ref, {
-        strokes: sanitized,
-        updatedByEmail,
-        updatedAt: serverTimestamp(),
-      });
-    } else {
-      await setDoc(ref, {
-        id: pageId,
-        studentId,
-        pageNum,
-        strokes: sanitized,
-        updatedByEmail,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
+  };
+
+  const nextChain = prevChain.catch(() => {}).then(runWrite);
+  pendingDocWriteChains.set(docKey, nextChain);
+  try {
+    await nextChain;
+  } finally {
+    if (pendingDocWriteChains.get(docKey) === nextChain) {
+      pendingDocWriteChains.delete(docKey);
     }
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, path);
   }
+}
+
+export interface MushafAnnotationSnapshotMeta {
+  hasPendingWrites: boolean;
+  fromCache: boolean;
 }
 
 export function subscribeStudentMushafPageAnnotations(
   studentId: string,
   pageNum: number,
-  onData: (strokes: AnnotationStroke[], exists: boolean) => void
+  onData: (
+    strokes: AnnotationStroke[],
+    exists: boolean,
+    meta: MushafAnnotationSnapshotMeta
+  ) => void
 ): Unsubscribe {
   const cleanId = studentId.trim();
   const safePage = Math.round(pageNum);
@@ -312,15 +363,19 @@ export function subscribeStudentMushafPageAnnotations(
   return onSnapshot(
     ref,
     (snap) => {
+      const meta: MushafAnnotationSnapshotMeta = {
+        hasPendingWrites: snap.metadata.hasPendingWrites,
+        fromCache: snap.metadata.fromCache,
+      };
       if (!snap.exists()) {
-        onData([], false);
+        onData([], false, meta);
         return;
       }
       const data = snap.data();
       const rawStrokes = Array.isArray(data.strokes)
         ? (data.strokes as AnnotationStroke[])
         : [];
-      onData(sanitizeStrokesForFirestore(rawStrokes), true);
+      onData(sanitizeStrokesForFirestore(rawStrokes), true, meta);
     },
     (error) => {
       console.warn(`[mushafAnnotations] subscription warning on ${path}:`, error);

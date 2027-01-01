@@ -179,14 +179,18 @@ async function captureAndCropMushafRows(params: {
 
   const actualScaleX = composite.width / innerW;
   const actualScaleY = composite.height / innerH;
+  const bodyOffsetX = bodyRect.left - innerRect.left;
+  const bodyOffsetY = bodyRect.top - innerRect.top;
+  const bodyW = Math.max(1, bodyRect.width);
+  const bodyH = Math.max(1, bodyRect.height);
 
   if (strokes.length > 0) {
     const tf: RenderTransform = {
-      scaleX: innerW / 1000,
-      scaleY: innerH / 1000,
-      offsetX: 0,
-      offsetY: 0,
-      unitScale: Math.max(0.55, Math.min(1.65, innerW / 920)),
+      scaleX: bodyW / 1000,
+      scaleY: bodyH / 1000,
+      offsetX: bodyOffsetX,
+      offsetY: bodyOffsetY,
+      unitScale: Math.max(0.55, Math.min(1.65, bodyW / 920)),
     };
 
     const hasHl = strokes.some((s) => s.kind === 'highlighter');
@@ -237,14 +241,18 @@ async function captureAndCropMushafRows(params: {
       penCanvas.height = 0;
     }
   } else {
+    const destX = bodyOffsetX * actualScaleX;
+    const destY = bodyOffsetY * actualScaleY;
+    const destW = bodyW * actualScaleX;
+    const destH = bodyH * actualScaleY;
     if (liveHlCanvas && liveHlCanvas.width > 0 && liveHlCanvas.height > 0) {
       compCtx.save();
       compCtx.globalCompositeOperation = 'multiply';
-      compCtx.drawImage(liveHlCanvas, 0, 0, composite.width, composite.height);
+      compCtx.drawImage(liveHlCanvas, destX, destY, destW, destH);
       compCtx.restore();
     }
     if (livePenCanvas && livePenCanvas.width > 0 && livePenCanvas.height > 0) {
-      compCtx.drawImage(livePenCanvas, 0, 0, composite.width, composite.height);
+      compCtx.drawImage(livePenCanvas, destX, destY, destW, destH);
     }
   }
 
