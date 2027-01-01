@@ -1697,13 +1697,22 @@ async function buildAnnotatedPageComposite(target: PdfExportTarget): Promise<{
     let penCanvas: HTMLCanvasElement | null = null;
 
     if (strokes.length > 0) {
+      const anchorSelector = target.isBounded ? overlayEl?.getAttribute('data-coord-anchor') : null;
+      const anchorEl = anchorSelector
+        ? overlayEl?.parentElement?.querySelector<HTMLElement>(anchorSelector)
+        : null;
+      const anchorRect = anchorEl ? anchorEl.getBoundingClientRect() : null;
+      const hasAnchor = Boolean(anchorRect && anchorRect.width > 0 && anchorRect.height > 0);
       const tf: RenderTransform = target.isBounded
         ? {
-            scaleX: overlayW / 1000,
-            scaleY: overlayH / 1000,
-            offsetX: 0,
-            offsetY: 0,
-            unitScale: Math.max(0.55, Math.min(1.65, overlayW / 920)),
+            scaleX: (hasAnchor ? anchorRect!.width : overlayW) / 1000,
+            scaleY: (hasAnchor ? anchorRect!.height : overlayH) / 1000,
+            offsetX: hasAnchor ? anchorRect!.left - overlayRect.left : 0,
+            offsetY: hasAnchor ? anchorRect!.top - overlayRect.top : 0,
+            unitScale: Math.max(
+              0.55,
+              Math.min(1.65, (hasAnchor ? anchorRect!.width : overlayW) / 920)
+            ),
           }
         : {
             scaleX: 1,

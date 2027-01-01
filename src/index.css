@@ -38606,11 +38606,16 @@ body:has(.app-view-host.is-active .games-program-shell) #main-footer {
     color: var(--dock-ink);
   }
 
-  /* 5-Action Thumb Zone Bar */
+  /* 5-Action Thumb Zone Bar (4 balanced actions for Student view without Pen) */
   .mushaf-mobile-dock-actions {
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: 4px;
+  }
+
+  .mushaf-mobile-dock-actions.is-student-dock {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
   }
 
   .mushaf-mobile-dock-btn {

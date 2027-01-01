@@ -1028,7 +1028,16 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
     (pageNum: number) => buildMushafPageSurfaceId(pageNum, effectiveMushafStudentId),
     [effectiveMushafStudentId]
   );
-  const allowReportSending = academyRole !== 'student' && (canSendToReport ?? true);
+  const isStudentMushafView = academyRole === 'student' || Boolean(studentIdOverride);
+  const allowReportSending = !isStudentMushafView && (canSendToReport ?? true);
+  useEffect(() => {
+    if (!isStudentMushafView) return;
+    if (activeAnnotationTool !== 'cursor') {
+      setAnnotationTool('cursor');
+    }
+    setAnnotationPaletteOpen(false);
+    setMobileFloatingBar((prev) => (prev === 'pen' ? 'none' : prev));
+  }, [isStudentMushafView, activeAnnotationTool, setAnnotationTool, setAnnotationPaletteOpen]);
   const [isBookmarksOpen, setIsBookmarksOpen] = useState(false);
   const [bookmarkNoteInput, setBookmarkNoteInput] = useState('');
   const [bookmarkStudentInput, setBookmarkStudentInput] = useState(
@@ -2145,7 +2154,7 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
         if (pendingLocalStrokes !== null) {
           flushToCloud(pendingLocalStrokes);
         }
-      }, 420);
+      }, 80);
     };
 
     const unsubRemote = subscribeStudentMushafPageAnnotations(
@@ -7864,12 +7873,6 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
                       ) : (
                         <div className="mushaf-page-loading">جارٍ تحميل صفحات المصحف الشريف...</div>
                       )}
-
-                      <AnnotationSurface
-                        surfaceId={getMushafPageSurfaceId(pageNum)}
-                        isActive={isActive}
-                        ariaLabel={`طبقة الرسم والتظليل على صفحة ${toArabicDigits(pageNum)}`}
-                      />
                     </div>
 
                     {isStandalone && pullSearchDistance >= 22 && (
@@ -7914,6 +7917,13 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
                         <span className="mushaf-mobile-dock-hint" aria-hidden="true" />
                       )}
                     </footer>
+
+                    <AnnotationSurface
+                      surfaceId={getMushafPageSurfaceId(pageNum)}
+                      isActive={isActive}
+                      coordAnchorSelector=".mushaf-page-body"
+                      ariaLabel={`طبقة الرسم والتظليل على صفحة ${toArabicDigits(pageNum)}`}
+                    />
                   </div>
                 </div>
 
@@ -8809,7 +8819,7 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
               );
             })()}
 
-            {mobileFloatPenOpen && (
+            {!isStudentMushafView && mobileFloatPenOpen && (
               <MobileAnnotationTray onClose={dismissTransientMobileFloat} />
             )}
 
@@ -8939,7 +8949,12 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
                   aria-label="أدوات المصحف السفلية"
                   aria-hidden={!mobileDockOpen}
                 >
-                  <nav className="mushaf-mobile-dock-actions" aria-label="أدوات القراءة">
+                  <nav
+                    className={`mushaf-mobile-dock-actions ${
+                      isStudentMushafView ? 'is-student-dock' : ''
+                    }`}
+                    aria-label="أدوات القراءة"
+                  >
                     <button
                       type="button"
                       className={`mushaf-mobile-dock-btn ${
@@ -8980,26 +8995,28 @@ export const MushafProgram: React.FC<MushafProgramProps> = ({
                       <span>الصوت</span>
                     </button>
 
-                    <button
-                      type="button"
-                      className={`mushaf-mobile-dock-btn ${
-                        mobileFloatPenOpen || activeAnnotationTool !== 'cursor' ? 'is-active' : ''
-                      }`}
-                      aria-pressed={mobileFloatPenOpen}
-                      onClick={() => {
-                        setAnnotationPaletteOpen(false);
-                        setMobileFloatingBar((prev) =>
-                          prev === 'pen'
-                            ? audioTarget || isAudioPlaying
-                              ? 'audio'
-                              : 'none'
-                            : 'pen'
-                        );
-                      }}
-                    >
-                      <PenTool className="h-[18px] w-[18px]" strokeWidth={1.9} aria-hidden="true" />
-                      <span>القلم</span>
-                    </button>
+                    {!isStudentMushafView && (
+                      <button
+                        type="button"
+                        className={`mushaf-mobile-dock-btn ${
+                          mobileFloatPenOpen || activeAnnotationTool !== 'cursor' ? 'is-active' : ''
+                        }`}
+                        aria-pressed={mobileFloatPenOpen}
+                        onClick={() => {
+                          setAnnotationPaletteOpen(false);
+                          setMobileFloatingBar((prev) =>
+                            prev === 'pen'
+                              ? audioTarget || isAudioPlaying
+                                ? 'audio'
+                                : 'none'
+                              : 'pen'
+                          );
+                        }}
+                      >
+                        <PenTool className="h-[18px] w-[18px]" strokeWidth={1.9} aria-hidden="true" />
+                        <span>القلم</span>
+                      </button>
+                    )}
 
                     <button
                       type="button"

@@ -241,18 +241,14 @@ async function captureAndCropMushafRows(params: {
       penCanvas.height = 0;
     }
   } else {
-    const destX = bodyOffsetX * actualScaleX;
-    const destY = bodyOffsetY * actualScaleY;
-    const destW = bodyW * actualScaleX;
-    const destH = bodyH * actualScaleY;
     if (liveHlCanvas && liveHlCanvas.width > 0 && liveHlCanvas.height > 0) {
       compCtx.save();
       compCtx.globalCompositeOperation = 'multiply';
-      compCtx.drawImage(liveHlCanvas, destX, destY, destW, destH);
+      compCtx.drawImage(liveHlCanvas, 0, 0, composite.width, composite.height);
       compCtx.restore();
     }
     if (livePenCanvas && livePenCanvas.width > 0 && livePenCanvas.height > 0) {
-      compCtx.drawImage(livePenCanvas, destX, destY, destW, destH);
+      compCtx.drawImage(livePenCanvas, 0, 0, composite.width, composite.height);
     }
   }
 

@@ -62,6 +62,8 @@ interface AnnotationSurfaceProps {
   ariaLabel?: string;
   /** Optional extra CSS class */
   className?: string;
+  /** Optional sibling selector inside parent whose bounds define the 0..1000 coordinate space while the canvas spans the full container */
+  coordAnchorSelector?: string;
 }
 
 const HOLD_SNAP_DELAY_MS = 760;
@@ -112,6 +114,7 @@ export const AnnotationSurface: React.FC<AnnotationSurfaceProps> = React.memo(({
   isActive = true,
   ariaLabel = 'طبقة الرسم والشرح',
   className = '',
+  coordAnchorSelector,
 }) => {
   const {
     activeTool,
@@ -222,11 +225,21 @@ export const AnnotationSurface: React.FC<AnnotationSurfaceProps> = React.memo(({
   const livePenSessionRef = useRef<LivePenDraftSession | null>(null);
 
   const sizeRef = useRef<{ w: number; h: number; dpr: number }>({ w: 0, h: 0, dpr: 1 });
+  const anchorMetricsRef = useRef<{ offsetX: number; offsetY: number; w: number; h: number }>({
+    offsetX: 0,
+    offsetY: 0,
+    w: 0,
+    h: 0,
+  });
   const rectRef = useRef<{
     left: number;
     top: number;
     width: number;
     height: number;
+    anchorOffsetX: number;
+    anchorOffsetY: number;
+    anchorWidth: number;
+    anchorHeight: number;
     scrollX: number;
     scrollY: number;
   } | null>(null);
@@ -350,26 +363,51 @@ export const AnnotationSurface: React.FC<AnnotationSurfaceProps> = React.memo(({
       rectRef.current = null;
       return null;
     }
+    let anchorOffsetX = 0;
+    let anchorOffsetY = 0;
+    let anchorWidth = r.width;
+    let anchorHeight = r.height;
+    if (coordAnchorSelector) {
+      const anchorEl = el.parentElement?.querySelector<HTMLElement>(coordAnchorSelector);
+      if (anchorEl) {
+        const ar = anchorEl.getBoundingClientRect();
+        if (ar.width > 0 && ar.height > 0) {
+          anchorOffsetX = ar.left - r.left;
+          anchorOffsetY = ar.top - r.top;
+          anchorWidth = ar.width;
+          anchorHeight = ar.height;
+        }
+      }
+    }
     const cached = {
       left: r.left,
       top: r.top,
       width: r.width,
       height: r.height,
+      anchorOffsetX,
+      anchorOffsetY,
+      anchorWidth,
+      anchorHeight,
       scrollX: window.scrollX,
       scrollY: window.scrollY,
     };
     rectRef.current = cached;
     return cached;
-  }, []);
+  }, [coordAnchorSelector]);
 
   const getTransform = useCallback((): RenderTransform => {
     const { w, h } = sizeRef.current;
+    const am = anchorMetricsRef.current;
+    const aw = am.w > 0 ? am.w : w;
+    const ah = am.h > 0 ? am.h : h;
+    const ox = am.w > 0 ? am.offsetX : 0;
+    const oy = am.h > 0 ? am.offsetY : 0;
     return {
-      scaleX: w / 1000,
-      scaleY: h / 1000,
-      offsetX: 0,
-      offsetY: 0,
-      unitScale: Math.max(0.55, Math.min(1.65, w / 920)),
+      scaleX: aw / 1000,
+      scaleY: ah / 1000,
+      offsetX: ox,
+      offsetY: oy,
+      unitScale: Math.max(0.55, Math.min(1.65, aw / 920)),
     };
   }, []);
 
@@ -1226,7 +1264,14 @@ export const AnnotationSurface: React.FC<AnnotationSurfaceProps> = React.memo(({
       !groupDragSessionRef.current &&
       !lassoLoopRef.current;
 
+    const prevAnchor = anchorMetricsRef.current;
+    const anchorChanged =
+      Math.abs(prevAnchor.offsetX - rect.anchorOffsetX) > 0.5 ||
+      Math.abs(prevAnchor.offsetY - rect.anchorOffsetY) > 0.5 ||
+      Math.abs(prevAnchor.w - rect.anchorWidth) > 0.5 ||
+      Math.abs(prevAnchor.h - rect.anchorHeight) > 0.5;
     if (
+      anchorChanged ||
       Math.abs(sizeRef.current.w - w) > 0.5 ||
       Math.abs(sizeRef.current.h - h) > 0.5 ||
       Math.abs(sizeRef.current.dpr - dpr) > 0.05 ||
@@ -1235,6 +1280,12 @@ export const AnnotationSurface: React.FC<AnnotationSurfaceProps> = React.memo(({
       penCanvas.width !== pw ||
       penCanvas.height !== ph
     ) {
+      anchorMetricsRef.current = {
+        offsetX: rect.anchorOffsetX,
+        offsetY: rect.anchorOffsetY,
+        w: rect.anchorWidth,
+        h: rect.anchorHeight,
+      };
       sizeRef.current = { w, h, dpr };
       hlCanvas.width = pw;
       hlCanvas.height = ph;
@@ -1471,6 +1522,10 @@ export const AnnotationSurface: React.FC<AnnotationSurfaceProps> = React.memo(({
     if (typeof ResizeObserver !== 'undefined') {
       ro = new ResizeObserver(scheduleGeometrySync);
       ro.observe(el);
+      if (coordAnchorSelector) {
+        const anchorEl = el.parentElement?.querySelector<HTMLElement>(coordAnchorSelector);
+        if (anchorEl) ro.observe(anchorEl);
+      }
     }
     if (typeof document !== 'undefined' && document.fonts?.ready) {
       void document.fonts.ready.then(() => {
@@ -1674,8 +1729,8 @@ export const AnnotationSurface: React.FC<AnnotationSurfaceProps> = React.memo(({
       const sy = Math.max(0, Math.min(rect.height, clientY - rect.top));
       return {
         norm: {
-          x: (sx / rect.width) * 1000,
-          y: (sy / rect.height) * 1000,
+          x: ((sx - rect.anchorOffsetX) / rect.anchorWidth) * 1000,
+          y: ((sy - rect.anchorOffsetY) / rect.anchorHeight) * 1000,
           pressure: 0.5,
           t: performance.now(),
         },
@@ -1725,8 +1780,9 @@ export const AnnotationSurface: React.FC<AnnotationSurfaceProps> = React.memo(({
           const { w, h } = sizeRef.current;
           if (w <= 0 || h <= 0) return;
 
-          const sx = w / 1000;
-          const sy = h / 1000;
+          const tf = getTransform();
+          const sx = tf.scaleX;
+          const sy = tf.scaleY;
           let detected = null;
           let mergedPrevId: string | null = null;
           const isInkPenKind = cur.kind === 'pen' || cur.kind === 'fountain' || cur.kind === 'pencil';
@@ -1940,8 +1996,8 @@ export const AnnotationSurface: React.FC<AnnotationSurfaceProps> = React.memo(({
     const sy = Math.max(0, Math.min(liveRect.height, e.clientY - liveRect.top));
     const mapped = {
       norm: {
-        x: (sx / liveRect.width) * 1000,
-        y: (sy / liveRect.height) * 1000,
+        x: ((sx - liveRect.anchorOffsetX) / liveRect.anchorWidth) * 1000,
+        y: ((sy - liveRect.anchorOffsetY) / liveRect.anchorHeight) * 1000,
         pressure: 0.5,
         t: performance.now(),
       },
@@ -2248,6 +2304,7 @@ export const AnnotationSurface: React.FC<AnnotationSurfaceProps> = React.memo(({
       const pt = lastRawPtRef.current ?? cur.points[cur.points.length - 1];
       if (!pt) return;
 
+      const tf = getTransform();
       // Shift pressed mid-stroke converts freehand stroke into an instant straight ruler line
       if (ev.shiftKey && !cur.shape && cur.points.length >= 1) {
         clearHoldTimer();
@@ -2261,8 +2318,8 @@ export const AnnotationSurface: React.FC<AnnotationSurfaceProps> = React.memo(({
         cur.shape = adjustSnappedShapeOnDrag(
           rawLine,
           pt,
-          w / 1000,
-          h / 1000,
+          tf.scaleX,
+          tf.scaleY,
           snapBaseRef.current,
           true,
           15
@@ -2283,8 +2340,8 @@ export const AnnotationSurface: React.FC<AnnotationSurfaceProps> = React.memo(({
       cur.shape = adjustSnappedShapeOnDrag(
         cur.shape,
         pt,
-        w / 1000,
-        h / 1000,
+        tf.scaleX,
+        tf.scaleY,
         snapBaseRef.current,
         nextLock,
         shiftRulerActiveRef.current ? 15 : 45
@@ -2531,8 +2588,8 @@ export const AnnotationSurface: React.FC<AnnotationSurfaceProps> = React.memo(({
         } else {
           magneticCueRef.current = null;
         }
-        const scaleX = w / 1000;
-        const scaleY = h / 1000;
+        const scaleX = tf.scaleX;
+        const scaleY = tf.scaleY;
         const nextShape = applyShapeHandleDrag(
           session.origStroke.shape,
           session.handleId,
@@ -2546,8 +2603,8 @@ export const AnnotationSurface: React.FC<AnnotationSurfaceProps> = React.memo(({
           const b = getStrokeScreenBounds(session.origStroke, tf);
           const cx = b ? (b.minX + b.maxX) * 0.5 : mapped.screenX;
           const cy = b ? (b.minY + b.maxY) * 0.5 : mapped.screenY;
-          const sPxX = session.startNorm.x * scaleX;
-          const sPxY = session.startNorm.y * scaleY;
+          const sPxX = tf.offsetX + session.startNorm.x * scaleX;
+          const sPxY = tf.offsetY + session.startNorm.y * scaleY;
           const a0 = Math.atan2(sPxY - cy, sPxX - cx);
           const a1 = Math.atan2(mapped.screenY - cy, mapped.screenX - cx);
           let deg = ((a1 - a0) * 180) / Math.PI;
@@ -2587,12 +2644,12 @@ export const AnnotationSurface: React.FC<AnnotationSurfaceProps> = React.memo(({
         const reRawSx = e.clientX - rect.left;
         const reRawSy = e.clientY - rect.top;
         if (reRawSx >= 0 && reRawSx <= rect.width && reRawSy >= 0 && reRawSy <= rect.height) {
-          const invW = 1000 / rect.width;
-          const invH = 1000 / rect.height;
+          const invW = 1000 / rect.anchorWidth;
+          const invH = 1000 / rect.anchorHeight;
           const tpl = exitedStrokeTemplateRef.current;
           const rePt: AnnotationPoint = {
-            x: reRawSx * invW,
-            y: reRawSy * invH,
+            x: (reRawSx - rect.anchorOffsetX) * invW,
+            y: (reRawSy - rect.anchorOffsetY) * invH,
             ...buildStylusPointMeta(e),
             t: performance.now(),
           };
@@ -2619,8 +2676,8 @@ export const AnnotationSurface: React.FC<AnnotationSurfaceProps> = React.memo(({
     }
 
     const draft = draftRef.current;
-    const invW = 1000 / rect.width;
-    const invH = 1000 / rect.height;
+    const invW = 1000 / rect.anchorWidth;
+    const invH = 1000 / rect.anchorHeight;
     const mainSx = Math.max(0, Math.min(rect.width, e.clientX - rect.left));
     const mainSy = Math.max(0, Math.min(rect.height, e.clientY - rect.top));
     const nowTs = performance.now();
@@ -2628,8 +2685,8 @@ export const AnnotationSurface: React.FC<AnnotationSurfaceProps> = React.memo(({
     const lockPerfect = e.ctrlKey || e.shiftKey;
     lockPerfectRef.current = lockPerfect;
     const rawMovePt: AnnotationPoint = {
-      x: mainSx * invW,
-      y: mainSy * invH,
+      x: (mainSx - rect.anchorOffsetX) * invW,
+      y: (mainSy - rect.anchorOffsetY) * invH,
       ...buildStylusPointMeta(e),
       t: nowTs,
     };
@@ -2656,11 +2713,12 @@ export const AnnotationSurface: React.FC<AnnotationSurfaceProps> = React.memo(({
         const p0 = draft.points[0];
         const rawLine = { type: 'line' as const, x1: p0.x, y1: p0.y, x2: rawMovePt.x, y2: rawMovePt.y };
         snapBaseRef.current = { shape: rawLine, anchorX: rawMovePt.x, anchorY: rawMovePt.y };
+        const tf = getTransform();
         draft.shape = adjustSnappedShapeOnDrag(
           rawLine,
           rawMovePt,
-          w / 1000,
-          h / 1000,
+          tf.scaleX,
+          tf.scaleY,
           snapBaseRef.current,
           true,
           15
@@ -2705,8 +2763,8 @@ export const AnnotationSurface: React.FC<AnnotationSurfaceProps> = React.memo(({
         draft.shape = adjustSnappedShapeOnDrag(
           draft.shape,
           snappedMovePt,
-          w / 1000,
-          h / 1000,
+          tf.scaleX,
+          tf.scaleY,
           snapBaseRef.current,
           lockPerfect,
           shiftRulerActiveRef.current ? 15 : 45
@@ -2721,9 +2779,9 @@ export const AnnotationSurface: React.FC<AnnotationSurfaceProps> = React.memo(({
         ? e.nativeEvent.getCoalescedEvents()
         : null;
     const sampleCount = samples && samples.length > 0 ? samples.length : 0;
-    const { w, h } = sizeRef.current;
-    const scaleX = w / 1000;
-    const scaleY = h / 1000;
+    const tfDraw = getTransform();
+    const scaleX = tfDraw.scaleX;
+    const scaleY = tfDraw.scaleY;
     const activeSmoothing =
       draft.kind === 'highlighter'
         ? highlighterSettings.smoothing
@@ -2754,8 +2812,8 @@ export const AnnotationSurface: React.FC<AnnotationSurfaceProps> = React.memo(({
       const rawSx = ev.clientX - rect.left;
       const rawSy = ev.clientY - rect.top;
       const prev = draft.points[draft.points.length - 1];
-      const prevSx = prev.x / invW;
-      const prevSy = prev.y / invH;
+      const prevSx = rect.anchorOffsetX + prev.x / invW;
+      const prevSy = rect.anchorOffsetY + prev.y / invH;
 
       let sx = rawSx;
       let sy = rawSy;
@@ -2781,8 +2839,8 @@ export const AnnotationSurface: React.FC<AnnotationSurfaceProps> = React.memo(({
         sy = Math.max(0, Math.min(rect.height, prevSy + dyEdge * t));
       }
 
-      const nx = sx * invW;
-      const ny = sy * invH;
+      const nx = (sx - rect.anchorOffsetX) * invW;
+      const ny = (sy - rect.anchorOffsetY) * invH;
 
       const dxPx = (nx - prev.x) * scaleX;
       const dyPx = (ny - prev.y) * scaleY;
@@ -3111,13 +3169,7 @@ export const AnnotationSurface: React.FC<AnnotationSurfaceProps> = React.memo(({
     if (activeTool !== 'cursor') return [];
     const { w, h } = sizeRef.current;
     if (w <= 0 || h <= 0) return [];
-    const tf: RenderTransform = {
-      scaleX: w / 1000,
-      scaleY: h / 1000,
-      offsetX: 0,
-      offsetY: 0,
-      unitScale: Math.max(0.55, Math.min(1.65, w / 920)),
-    };
+    const tf = getTransform();
     const items: Array<{ id: string; revealed: boolean; left: number; top: number; width: number; height: number }> = [];
     for (let i = 0; i < strokes.length; i++) {
       const st = strokes[i];
@@ -3134,7 +3186,7 @@ export const AnnotationSurface: React.FC<AnnotationSurfaceProps> = React.memo(({
       });
     }
     return items;
-  }, [activeTool, strokes, sizeTick]);
+  }, [activeTool, strokes, sizeTick, getTransform]);
 
   const isDrawingActive = activeTool !== 'cursor';
 
@@ -3143,6 +3195,7 @@ export const AnnotationSurface: React.FC<AnnotationSurfaceProps> = React.memo(({
       ref={containerRef}
       data-annotation-bounded="true"
       data-surface-id={surfaceId}
+      data-coord-anchor={coordAnchorSelector || undefined}
       className={`annotation-surface is-tool-${activeTool} ${isDrawingActive ? 'is-interactive' : ''} ${
         systemSettings.pencilOnlyMode ? 'is-pencil-only' : ''
       } ${className}`}

@@ -272,9 +272,87 @@ export function computeStrokesSignature(strokes: ReadonlyArray<AnnotationStroke>
   return acc;
 }
 
-// Per-document sequential write queue to guarantee rapid draw/undo/erase/clear writes
-// can NEVER complete out of order in Firestore.
-const pendingDocWriteChains = new Map<string, Promise<void>>();
+// Track known document existence per (studentId:pageId) so writes skip redundant getDoc round-trips,
+// and coalesce rapid in-flight writes to the latest payload for near-instant live sync.
+const knownDocExists = new Map<string, boolean>();
+const activeDocWriteLoop = new Map<string, Promise<void>>();
+const latestPendingDocWrite = new Map<
+  string,
+  {
+    studentId: string;
+    pageNum: number;
+    pageId: string;
+    path: string;
+    strokes: AnnotationStroke[];
+    updatedByEmail: string;
+  }
+>();
+
+async function executeSingleDocWrite(payload: {
+  studentId: string;
+  pageNum: number;
+  pageId: string;
+  path: string;
+  strokes: AnnotationStroke[];
+  updatedByEmail: string;
+}): Promise<void> {
+  const { studentId, pageNum, pageId, path, strokes, updatedByEmail } = payload;
+  const docKey = `${studentId}:${pageId}`;
+  const ref = doc(db, 'academyStudents', studentId, 'mushafAnnotations', pageId);
+
+  try {
+    let exists = knownDocExists.get(docKey);
+    if (exists === undefined) {
+      const snap = await getDoc(ref);
+      exists = snap.exists();
+      knownDocExists.set(docKey, exists);
+    }
+
+    if (strokes.length === 0) {
+      if (exists) {
+        knownDocExists.set(docKey, false);
+        await deleteDoc(ref);
+      }
+      return;
+    }
+
+    if (exists) {
+      try {
+        await updateDoc(ref, {
+          strokes,
+          updatedByEmail,
+          updatedAt: serverTimestamp(),
+        });
+        knownDocExists.set(docKey, true);
+        return;
+      } catch (updateErr) {
+        const code =
+          updateErr && typeof updateErr === 'object' && 'code' in updateErr
+            ? String((updateErr as { code?: unknown }).code || '')
+            : '';
+        if (code !== 'not-found') {
+          throw updateErr;
+        }
+        // Fallback if doc was deleted remotely between snapshot and update
+        knownDocExists.set(docKey, false);
+      }
+    }
+
+    await setDoc(ref, {
+      id: pageId,
+      studentId,
+      pageNum,
+      strokes,
+      updatedByEmail,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    knownDocExists.set(docKey, true);
+  } catch (error) {
+    knownDocExists.delete(docKey);
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
 
 export async function saveStudentMushafPageAnnotations(opts: {
   studentId: string;
@@ -291,50 +369,38 @@ export async function saveStudentMushafPageAnnotations(opts: {
   const pageId = `page_${pageNum}`;
   const docKey = `${studentId}:${pageId}`;
   const path = `academyStudents/${studentId}/mushafAnnotations/${pageId}`;
-  const ref = doc(db, 'academyStudents', studentId, 'mushafAnnotations', pageId);
   const sanitized = sanitizeStrokesForFirestore(opts.strokes);
 
-  const prevChain = pendingDocWriteChains.get(docKey) ?? Promise.resolve();
-  const runWrite = async () => {
-    try {
-      const snap = await getDoc(ref);
-      if (sanitized.length === 0) {
-        if (snap.exists()) {
-          await deleteDoc(ref);
-        }
-        return;
-      }
-      if (snap.exists()) {
-        await updateDoc(ref, {
-          strokes: sanitized,
-          updatedByEmail,
-          updatedAt: serverTimestamp(),
-        });
-      } else {
-        await setDoc(ref, {
-          id: pageId,
-          studentId,
-          pageNum,
-          strokes: sanitized,
-          updatedByEmail,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      }
-    } catch (error) {
-      handleFirestoreError(error, OperationType.WRITE, path);
-    }
-  };
+  // Store latest desired state; if a write loop is already running for this page,
+  // it will immediately flush this latest state once the current write settles (zero backlog).
+  latestPendingDocWrite.set(docKey, {
+    studentId,
+    pageNum,
+    pageId,
+    path,
+    strokes: sanitized,
+    updatedByEmail,
+  });
 
-  const nextChain = prevChain.catch(() => {}).then(runWrite);
-  pendingDocWriteChains.set(docKey, nextChain);
-  try {
-    await nextChain;
-  } finally {
-    if (pendingDocWriteChains.get(docKey) === nextChain) {
-      pendingDocWriteChains.delete(docKey);
-    }
+  const existingLoop = activeDocWriteLoop.get(docKey);
+  if (existingLoop) {
+    await existingLoop;
+    return;
   }
+
+  const loopPromise = (async () => {
+    while (true) {
+      const nextPayload = latestPendingDocWrite.get(docKey);
+      if (!nextPayload) break;
+      latestPendingDocWrite.delete(docKey);
+      await executeSingleDocWrite(nextPayload);
+    }
+  })().finally(() => {
+    activeDocWriteLoop.delete(docKey);
+  });
+
+  activeDocWriteLoop.set(docKey, loopPromise);
+  await loopPromise;
 }
 
 export interface MushafAnnotationSnapshotMeta {
@@ -357,6 +423,7 @@ export function subscribeStudentMushafPageAnnotations(
     return () => {};
   }
   const pageId = `page_${safePage}`;
+  const docKey = `${cleanId}:${pageId}`;
   const path = `academyStudents/${cleanId}/mushafAnnotations/${pageId}`;
   const ref = doc(db, 'academyStudents', cleanId, 'mushafAnnotations', pageId);
 
@@ -367,7 +434,11 @@ export function subscribeStudentMushafPageAnnotations(
         hasPendingWrites: snap.metadata.hasPendingWrites,
         fromCache: snap.metadata.fromCache,
       };
-      if (!snap.exists()) {
+      const exists = snap.exists();
+      if (!meta.hasPendingWrites) {
+        knownDocExists.set(docKey, exists);
+      }
+      if (!exists) {
         onData([], false, meta);
         return;
       }
