@@ -1161,16 +1161,10 @@ function AppContent() {
           <div className="header-standalone-logo" id="header-brand-logo">
             <button
               type="button"
-              className="header-logo-home-btn !flex-col justify-center gap-[5px]"
+              className="header-logo-home-btn"
               onClick={() => navigateView('home')}
               aria-label={`أكاديمية حَقَّ تِلَاوَتِهِ — العودة إلى ${portalBackLabel}`}
             >
-              <span
-                className="text-[12.5px] font-bold leading-none text-[#E2EEFF]/95 [text-shadow:0_1px_2px_rgba(2,14,72,0.18)] sm:text-[13.5px]"
-                style={{ fontFamily: "'Zain', 'Almarai', 'Cairo', sans-serif" }}
-              >
-                أكاديمية
-              </span>
               <SafaraTypographyLogo size="md" showTagline={false} />
             </button>
           </div>

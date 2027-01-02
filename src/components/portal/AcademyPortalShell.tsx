@@ -517,7 +517,7 @@ export const AcademyPortalShell: React.FC<AcademyPortalShellProps> = ({
           <button
             type="button"
             onClick={() => handleNavClick(mainItems[0]?.id || 'overview')}
-            className="inline-flex shrink-0 items-center gap-2.5 rounded-lg transition hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
+            className="inline-flex shrink-0 items-center rounded-lg transition hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
             title="العودة إلى الرئيسية"
             aria-label={`أكاديمية ${portalTitle} — العودة إلى الرئيسية`}
           >
@@ -529,12 +529,6 @@ export const AcademyPortalShell: React.FC<AcademyPortalShellProps> = ({
               className="[&_.haqq-tilawat-lockup]:!text-[21px] [&_.haqq-tilawat-lockup]:!leading-none sm:[&_.haqq-tilawat-lockup]:!text-[23px]"
               instanceId="portal-header-logo"
             />
-            <span
-              className="hidden text-[14px] font-bold leading-none text-[#E2EEFF]/80 [text-shadow:0_1px_2px_rgba(2,14,72,0.18)] sm:inline sm:text-[15.5px]"
-              style={{ fontFamily: "'Zain', 'Almarai', 'Cairo', sans-serif" }}
-            >
-              أكاديمية
-            </span>
           </button>
         </div>
 
